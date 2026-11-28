@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n.dart';
 import '../save/save_store.dart';
+import 'markdown_view.dart';
 import 'style/style_a.dart';
 
 /// `PRIVACY.md` as served on the Pages site (ADR 0007, deploy-web.yml).
@@ -74,7 +75,7 @@ class SettingsSheet extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => CreditsPage(version: version),
+                builder: (_) => CreditsPage(version: version, openUrl: openUrl),
               ),
             ),
           ),
@@ -98,9 +99,10 @@ class SettingsSheet extends StatelessWidget {
 
 /// `CREDITS.md` (bundled asset) + Flutter's license page.
 class CreditsPage extends StatelessWidget {
-  const CreditsPage({super.key, this.version});
+  const CreditsPage({super.key, this.version, this.openUrl});
 
   final String? version;
+  final UrlOpener? openUrl;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -123,7 +125,7 @@ class CreditsPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          SelectableText(snap.data ?? ''),
+          SelectionArea(child: MarkdownView(snap.data ?? '', openUrl: openUrl)),
         ],
       ),
     ),
