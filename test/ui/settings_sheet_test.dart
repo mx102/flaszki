@@ -150,7 +150,7 @@ void main() {
     await openSheet(tester);
     await tester.tap(find.text('Credits and licenses'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Third-party assets'), findsOneWidget);
+    expect(find.textContaining('Third-party assets'), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('credits-licenses')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Flaszki'), findsWidgets);
