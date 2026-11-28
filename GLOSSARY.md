@@ -4,6 +4,9 @@
 
 **Layer**: one unit of fluid of a single Color inside a Flask.
 
+**Hidden Layer**: a Layer whose Color the player can't see yet; shown as "?". Never starts as the top Layer of its Flask. Revealed for good once it becomes the top Layer.
+_Avoid_: hidden color, mystery layer
+
 **Color**: a fluid color. At most 12 distinct Colors exist in the game.
 
 **Pour**: a player move from a source Flask to a target Flask. Moves all contiguous same-Color top Layers of the source that fit into the target.
