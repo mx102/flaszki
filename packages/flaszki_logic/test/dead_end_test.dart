@@ -16,6 +16,22 @@ void main() {
     expect(isDeadEnd(s), isTrue);
   });
 
+  test('judged by real Colors with Hidden Layers present; reveals nothing', () {
+    final g = Game(
+      Level(
+        flasks: [
+          Flask([0, 0, 0, 1]),
+          Flask([1, 1, 1, 0]),
+        ],
+        goalQueue: [0, 1],
+        hidden: [(0, 0), (0, 2), (1, 1)],
+      ),
+    );
+    expect(isDeadEnd(g.state), isTrue);
+    expect(g.hidden, [(0, 0), (0, 2), (1, 1)]);
+    expect(g.lastRevealed, isEmpty);
+  });
+
   test('a freshly generated Level is not a Dead End', () {
     for (final n in [1, 10, 40]) {
       expect(isDeadEnd(BoardState.initial(generate(n).level)), isFalse);
