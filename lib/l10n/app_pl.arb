@@ -13,5 +13,7 @@
   "creditsAndLicenses": "Autorzy i licencje",
   "privacy": "Prywatność",
   "version": "Wersja",
-  "openSourceLicenses": "Licencje open source"
+  "openSourceLicenses": "Licencje open source",
+  "hiddenIntro": "? skrywa kolor. Odsłoni się, gdy znajdzie się na wierzchu.",
+  "ok": "OK"
 }

@@ -30,5 +30,9 @@
   "version": "Version",
   "@version": {"description": "Settings row showing the app version."},
   "openSourceLicenses": "Open-source licenses",
-  "@openSourceLicenses": {"description": "Button opening the list of open-source licenses."}
+  "@openSourceLicenses": {"description": "Button opening the list of open-source licenses."},
+  "hiddenIntro": "? hides a Color. It shows once it reaches the top.",
+  "@hiddenIntro": {"description": "First-time explanation banner on the first Level with Hidden Layers (shown as \"?\")."},
+  "ok": "OK",
+  "@ok": {"description": "Dismisses the first-time explanation banner."}
 }
