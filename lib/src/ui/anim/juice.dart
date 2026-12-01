@@ -6,7 +6,8 @@ library;
 import 'dart:math' as math;
 
 import 'package:flaszki_logic/flaszki_logic.dart'
-    show LayerPosition, flaskCapacity;
+    show LayerPosition, flaskCapacity, layersByFlask;
+import 'package:flutter/foundation.dart' show immutable;
 
 import '../style/flask_painter.dart' show FluidBand, fluidBands;
 
@@ -78,28 +79,35 @@ class PourFrame {
   final bool done;
 }
 
+/// A Flask's [layers] (Color ids, bottom → top) and which of them are
+/// still [hidden] Hidden Layers.
+@immutable
+class FlaskLayers {
+  const FlaskLayers(this.layers, {this.hidden = const {}});
+
+  final List<int> layers;
+  final Set<int> hidden;
+}
+
 /// A Pour of [layers] Layers of [color] from [from] to [to], begun at
-/// [start] (seconds). [sourceBefore]/[targetBefore] are Layer lists before
-/// the Pour; the Game is already past it. [sourceHidden]/[targetHidden] are
-/// their Hidden Layer slots before the Pour: they stay smoke for the whole
-/// Pour (a Layer the Pour reveals is revealed after it lands, #54).
+/// [start] (seconds). [source]/[target] are those Flasks before the Pour;
+/// the Game is already past it. Their Hidden Layers, moved or not, stay
+/// smoke for the whole Pour (a Layer the Pour reveals swirls in after it
+/// lands, #54).
 class PourAnim {
   PourAnim({
     required this.from,
     required this.to,
     required this.color,
     required this.layers,
-    required this.sourceBefore,
-    required this.targetBefore,
-    this.sourceHidden = const {},
-    this.targetHidden = const {},
+    required this.source,
+    required this.target,
     required this.start,
     this.leavesWaiting = false,
   }) : timing = PourTiming(layers);
 
   final int from, to, color, layers;
-  final List<int> sourceBefore, targetBefore;
-  final Set<int> sourceHidden, targetHidden;
+  final FlaskLayers source, target;
 
   /// The target ends Completed but not sealed (a waiting Completed Flask).
   final bool leavesWaiting;
@@ -133,8 +141,8 @@ class PourAnim {
         approach: 0,
         tilt: 0,
         progress: 1,
-        source: _bands(sourceBefore, sourceHidden, -layers.toDouble()),
-        target: _bands(targetBefore, targetHidden, layers.toDouble()),
+        source: _sourceBands(layers.toDouble()),
+        target: _targetBands(layers.toDouble()),
         stream: 0,
         wobble: 0,
         wobblePhase: 0,
@@ -146,7 +154,7 @@ class PourAnim {
     final pb = _clamp01((t - tm.landsAt) / tm.back);
     final k = pb > 0 ? 1 - easeInOut(pb) : easeInOut(pm);
     final moved = layers * pp;
-    final left = sourceBefore.length - moved;
+    final left = source.layers.length - moved;
     final fullTilt = 1.05 + 0.45 * (1 - left / flaskCapacity);
     final stream = pp <= 0 || pp >= 1
         ? 0.0
@@ -160,8 +168,8 @@ class PourAnim {
       tilt: k * fullTilt,
       fullTilt: fullTilt,
       progress: pp,
-      source: _bands(sourceBefore, sourceHidden, -moved),
-      target: _bands(targetBefore, targetHidden, moved),
+      source: _sourceBands(moved),
+      target: _targetBands(moved),
       stream: stream,
       wobble: wobble,
       wobblePhase: sinceLand < 0 ? 0 : sinceLand * 22,
@@ -169,22 +177,37 @@ class PourAnim {
     );
   }
 
-  /// Bands of [before] with [delta] Layers of [color] added (+) or taken
-  /// (−) at the top.
-  List<FluidBand> _bands(List<int> before, Set<int> hidden, double delta) {
-    final out = fluidBands(before, hidden: hidden);
-    if (delta > 0) {
-      if (out.isNotEmpty && !out.last.hidden && out.last.color == color) {
-        out.last = FluidBand(color, out.last.layers + delta);
-      } else {
-        out.add(FluidBand(color, delta));
+  /// Source bands with [moved] Layers drained from the top. Hidden Layers
+  /// keep their smoke while they drain.
+  List<FluidBand> _sourceBands(double moved) {
+    final out = fluidBands(source.layers, hidden: source.hidden);
+    var left = moved;
+    while (left > 1e-9 && out.isNotEmpty) {
+      final b = out.removeLast();
+      if (b.layers > left + 1e-9) {
+        out.add(FluidBand(b.color, b.layers - left, hidden: b.hidden));
       }
-    } else if (delta < 0 && out.isNotEmpty) {
-      final rest = out.last.layers + delta;
-      if (rest <= 1e-9) {
-        out.removeLast();
+      left -= b.layers;
+    }
+    return out;
+  }
+
+  /// Target bands with the first [moved] Layers of the moved run landed, in
+  /// the order the Game puts them (source Layer `left + i` → target Layer
+  /// `base + i`). A moved Hidden Layer stays smoke: it is revealed by its
+  /// Swirl after the Pour lands, never by the Pour.
+  List<FluidBand> _targetBands(double moved) {
+    final out = fluidBands(target.layers, hidden: target.hidden);
+    final left = source.layers.length - layers;
+    for (var i = 0; i < layers && moved - i > 1e-9; i++) {
+      final amount = math.min(1.0, moved - i);
+      final c = source.layers[left + i];
+      if (source.hidden.contains(left + i)) {
+        out.add(FluidBand(c, amount, hidden: true));
+      } else if (out.isNotEmpty && !out.last.hidden && out.last.color == c) {
+        out.last = FluidBand(c, out.last.layers + amount);
       } else {
-        out.last = FluidBand(out.last.color, rest);
+        out.add(FluidBand(c, amount));
       }
     }
     return out;
@@ -247,12 +270,12 @@ abstract final class RevealTiming {
   static const double stagger = 0.12;
 }
 
-/// Hidden Layer [slot] of Flask [flask] revealed by [pour], [index]-th of
+/// Hidden Layer [layer] of Flask [flask] revealed by [pour], [index]-th of
 /// that Flask's reveals (bottom → top).
 class RevealAnim {
-  RevealAnim(this.flask, this.slot, this.pour, this.index);
+  RevealAnim(this.flask, this.layer, this.pour, this.index);
 
-  final int flask, slot, index;
+  final int flask, layer, index;
   final PourAnim pour;
 
   /// Starts just after its Pour lands (early if the Pour was cut short).
@@ -294,7 +317,7 @@ enum JuiceCueKind {
   reverseReflow,
 
   /// A Hidden Layer's swirl starts, one per revealed Layer
-  /// ([JuiceCue.fill] = its slot).
+  /// ([JuiceCue.fill] = its Layer index).
   reveal,
 }
 
@@ -357,17 +380,10 @@ class Juice {
     return null;
   }
 
-  RevealAnim? revealOf(int flask, int slot) {
-    for (final r in _reveals) {
-      if (r.flask == flask && r.slot == slot) return r;
-    }
-    return null;
-  }
-
-  /// Flask [flask]'s swirls at [now]: slot → progress (0 = still smoke).
+  /// Flask [flask]'s swirls at [now]: Layer → progress (0 = still smoke).
   Map<int, double> revealsOf(int flask, double now) => {
     for (final r in _reveals)
-      if (r.flask == flask && now < r.end) r.slot: r.progressAt(now),
+      if (r.flask == flask && now < r.end) r.layer: r.progressAt(now),
   };
 
   /// Sealed Flasks still drawn in the grid (cork, fly) at [now]; the grid
@@ -393,10 +409,8 @@ class Juice {
     required int to,
     required int color,
     required int layers,
-    required List<int> sourceBefore,
-    required List<int> targetBefore,
-    Set<int> sourceHidden = const {},
-    Set<int> targetHidden = const {},
+    required FlaskLayers source,
+    required FlaskLayers target,
     Map<int, int> sealed = const {},
     List<LayerPosition> revealed = const [],
     required double now,
@@ -410,26 +424,23 @@ class Juice {
       to: to,
       color: color,
       layers: layers,
-      sourceBefore: sourceBefore,
-      targetBefore: targetBefore,
-      sourceHidden: sourceHidden,
-      targetHidden: targetHidden,
+      source: source,
+      target: target,
       start: now,
       leavesWaiting:
           !sealed.containsKey(to) &&
-          targetBefore.length + layers == flaskCapacity &&
-          targetBefore.every((c) => c == color),
+          target.layers.length + layers == flaskCapacity &&
+          target.layers.every((c) => c == color),
     );
     _pours.add(p);
     var i = 0;
     for (final MapEntry(key: f, value: c) in sealed.entries) {
       _seals.add(SealAnim(f, c, p, i++));
     }
-    final perFlask = <int, int>{};
-    for (final (f, j) in [...revealed]..sort((a, b) => a.$2 - b.$2)) {
-      final k = perFlask[f] ?? 0;
-      perFlask[f] = k + 1;
-      _reveals.add(RevealAnim(f, j, p, k));
+    for (final MapEntry(key: f, value: js) in layersByFlask(revealed).entries) {
+      for (final (k, j) in (js.toList()..sort()).indexed) {
+        _reveals.add(RevealAnim(f, j, p, k));
+      }
     }
     _cue(JuiceCueKind.pourStart, from, color);
     advance(now);
@@ -478,7 +489,7 @@ class Juice {
           JuiceCueKind.glug,
           p.to,
           p.color,
-          fill: p.targetBefore.length + k + 1,
+          fill: p.target.layers.length + k + 1,
         );
       }
       if (now >= p.landedAt) _land(p);
@@ -517,7 +528,7 @@ class Juice {
 
   void _cueReveal(RevealAnim r) {
     if (_revealCued.add(r)) {
-      _cue(JuiceCueKind.reveal, r.flask, -1, fill: r.slot);
+      _cue(JuiceCueKind.reveal, r.flask, -1, fill: r.layer);
     }
   }
 

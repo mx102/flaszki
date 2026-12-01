@@ -83,10 +83,7 @@ class BoardView extends StatelessWidget {
         box.maxHeight,
       );
       final waiting = waitingPositions(state);
-      final smoke = <int, Set<int>>{};
-      for (final (f, j) in hidden) {
-        (smoke[f] ??= {}).add(j);
-      }
+      final smoke = layersByFlask(hidden);
       final l = metrics.layerHeight;
       final gw = metrics.glassWidth, gh = metrics.glassHeight;
       final geo = FlaskGeometry(Size(gw, gh));

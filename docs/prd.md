@@ -97,7 +97,7 @@ hiddenLayers(n) = n % 5 == 0 ? ⌈base/2⌉ : base
 ### 3.4 Guessing metrics (v1.1, ADR 0004)
 
 - `tool/metrics.dart --guessing` (opt-in; default run unchanged), Levels ≥ 100 up to maxLevel. Own minimal reveal logic in `tool/guessing.dart`, independent of `Game`.
-- Replays the solver's solution. At each state with a "?", samples K = 16 Hidden Layer arrangements consistent with what the player sees (the true one plus random shuffles of the remaining hidden Colors, solvable only, up to 64 tries); seed derived from N.
+- Replays the solver's solution. At each state with a "?", samples K = 16 Hidden Layer arrangements consistent with what the player sees (the true one plus random shuffles of the Colors of the Hidden Layers still hidden, solvable only, up to 64 tries); seed derived from N.
 - A Pour is **safe** if no sample makes it a Dead End (exact solver, nodeCap 50 000; cap hit = safe, counted separately). A state with no safe Pour is a **Forced Guess**.
 - Output: grouped by Hidden Layer count (Levels, Forced Guesses avg/max, share of path states, cap hits), then the 10 worst Levels by share. `--levels` adds per-Level count + share.
 - Report-only: no threshold, no CI, never a filter. Measured: L100–500 in ~40 s as a compiled exe on M4 (budget ~1 h).

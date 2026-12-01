@@ -18,9 +18,28 @@ class Deselected extends TapEffect {
 
 /// Pour made; [outcome] lists Layers moved and seals (cascade included).
 class Poured extends TapEffect {
-  const Poured(this.from, this.to, this.outcome);
+  const Poured(
+    this.from,
+    this.to,
+    this.outcome, {
+    required this.before,
+    this.hiddenBefore = const {},
+    this.sealed = const {},
+  });
   final int from, to;
   final PourOutcome outcome;
+
+  /// The board just before the Pour.
+  final BoardState before;
+
+  /// Hidden Layers just before the Pour (`Game.hidden`), by Flask.
+  final Map<int, Set<int>> hiddenBefore;
+
+  /// Flasks the Pour sealed → their Color, in seal order.
+  final Map<int, int> sealed;
+
+  /// Color of the poured Layers.
+  int get color => before.flasks[from].layers.last;
 }
 
 /// Invalid tap: [target] shakes; selection moved to it if it is not empty.
@@ -61,10 +80,19 @@ class PlayController {
       _selected = null;
       return const Deselected();
     }
+    final before = state;
+    final hiddenBefore = game.hidden;
     final outcome = game.pour(sel, i);
     if (outcome != null) {
       _selected = null;
-      return Poured(sel, i, outcome);
+      return Poured(
+        sel,
+        i,
+        outcome,
+        before: before,
+        hiddenBefore: layersByFlask(hiddenBefore),
+        sealed: {for (final s in outcome.sealed) s: state.flasks[s].layers[0]},
+      );
     }
     _selected = state.flasks[i].isEmpty ? null : i;
     return Rejected(i);
