@@ -84,7 +84,10 @@ void main() {
     await openSheet(tester);
     await tester.tap(_patterns);
     await tester.pumpAndSettle();
-    expect(jsonDecode(disk.data['settings']!)['colorblindPatterns'], isTrue);
+    expect(
+      jsonDecode(disk.data['settings']!)['data']['colorblindPatterns'],
+      isTrue,
+    );
     expect(fills(tester).every((f) => f.patterned), isTrue);
 
     await launch(tester);
@@ -111,7 +114,7 @@ void main() {
     await openSheet(tester);
     await tester.tap(_sound);
     await tester.pumpAndSettle();
-    expect(jsonDecode(disk.data['settings']!)['sound'], isFalse);
+    expect(jsonDecode(disk.data['settings']!)['data']['sound'], isFalse);
 
     await launch(tester);
     await openSheet(tester);
