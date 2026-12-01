@@ -131,6 +131,9 @@ class _FlaszkiAppState extends State<FlaszkiApp> {
                 onSolved: widget.save?.solved,
                 onOpenSettings: _openSettings,
                 audio: _audio,
+                hiddenIntroSeen: _settings.value.hiddenIntroSeen,
+                onHiddenIntroDismissed: () => _settings.value = _settings.value
+                    .copyWith(hiddenIntroSeen: true),
               ),
             ),
           ),
