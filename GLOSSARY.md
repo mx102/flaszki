@@ -25,4 +25,6 @@ A Color may appear in the Goal Queue more than once. Only the next 4 entries are
 
 **Dead End**: a state from which the Level can no longer be Solved, judged by the real Colors, including those of Hidden Layers. Not a loss; the player can Undo or Restart.
 
+**Forced Guess**: a state where no Pour is sure to avoid a Dead End given only what the player can see; any choice depends on the Colors of Hidden Layers. Allowed: a Level only promises to be solvable with full knowledge.
+
 **Breather**: a Level deliberately easier than the Levels around it; a rest in the ramp of difficulty.

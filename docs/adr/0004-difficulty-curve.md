@@ -12,6 +12,7 @@ status: accepted
 - **Breather** when `N % 5 == 0`: through Level 40 it uses `ramp(max(1, N − 8))`. From Level 41 on, a breather is always 8×1, because "8 Levels earlier" there would be another hard config.
 - **Endless play, from Level 41**: cycles through `[12×1, 10×1, 7×2, 11×1, 12×1, 6×2]` at position `(N − 41) mod 6`. Breather slots take priority.
 - **Metrics** (B − C, solver nodes, solution length) are used only offline: a dev script in the logic package reports them for Levels 1–500, with no CI checks. They are never filters in `generate()`, because filters would add attempts and runtime variance on low-end devices.
+  - From Levels with Hidden Layers, an opt-in `--guessing` run also reports **Forced Guesses** along the solver's solution (sampled Hidden Layer arrangements, exact solver): report-only, no threshold.
 
 ## Considered Options
 
