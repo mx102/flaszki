@@ -181,6 +181,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open-source licenses'**
   String get openSourceLicenses;
+
+  /// First-time explanation banner on the first Level with Hidden Layers (shown as "?").
+  ///
+  /// In en, this message translates to:
+  /// **'? hides a Color. It shows once it reaches the top.'**
+  String get hiddenIntro;
+
+  /// Dismisses the first-time explanation banner.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get ok;
 }
 
 class _AppLocalizationsDelegate
