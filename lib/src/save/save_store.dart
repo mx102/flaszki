@@ -111,15 +111,16 @@ const checksummedSince = 2;
 /// `schemaVersion`, `checksum`, `data` — is handled by [SaveStore]).
 typedef Migration = Map<String, Object?> Function(Map<String, Object?> json);
 
-Map<String, Object?> _wrapOnly(Map<String, Object?> fields) => fields;
+/// A step whose fields keep their shape (only the envelope changes).
+Map<String, Object?> _fieldsUnchanged(Map<String, Object?> fields) => fields;
 
 /// Per key, `{v: step v→v+1}`. Bump [schemaVersions] and add a step here
 /// whenever a key's shape changes; migrations run one version at a time.
 /// v1→v2 only moves the fields into `data` (the envelope does that).
 const Map<String, Map<int, Migration>> saveMigrations = {
-  progressKey: {1: _wrapOnly},
-  levelKey: {1: _wrapOnly},
-  settingsKey: {1: _wrapOnly},
+  progressKey: {1: _fieldsUnchanged},
+  levelKey: {1: _fieldsUnchanged},
+  settingsKey: {1: _fieldsUnchanged},
 };
 
 /// CRC-32 over `"<key>|<schemaVersion>|<jsonEncode(data)>"`: detects
