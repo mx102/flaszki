@@ -108,20 +108,18 @@ class Game {
     final r = _state.pour(from, to);
     _pours.add(Pour(from, to));
     final now = <LayerPosition>[];
-    void reveal(LayerPosition at) {
-      if (level.hidden.contains(at) && _revealed.add(at)) now.add(at);
+    // Unrevealed Layers never moved, so their current and snapshot
+    // positions agree; [shown] is where a revealed one sits after the Pour.
+    void reveal(LayerPosition at, [LayerPosition? shown]) {
+      if (level.hidden.contains(at) && _revealed.add(at)) now.add(shown ?? at);
     }
 
     // Moved in the Pour: the run keeps its order, Layer `left + i` of the
-    // source lands in slot `base + i` of the target. Unrevealed Layers never
-    // moved, so current and snapshot positions agree.
+    // source lands in Layer `base + i` of the target.
     final left = r.state.flasks[from].layers.length;
     final base = _state.flasks[to].layers.length;
     for (var i = 0; i < r.layersMoved; i++) {
-      if (level.hidden.contains((from, left + i)) &&
-          _revealed.add((from, left + i))) {
-        now.add((to, base + i));
-      }
+      reveal((from, left + i), (to, base + i));
     }
     // Became the top Layer.
     reveal((from, left - 1));
@@ -132,7 +130,7 @@ class Game {
         reveal((to, i));
       }
     }
-    now.sort(_compare);
+    now.sort(compareLayerPositions);
     _lastRevealed = List.unmodifiable(now);
     _state = r.state;
     return r;
@@ -155,9 +153,6 @@ class Game {
     _lastRevealed = const [];
     _state = BoardState.initial(level);
   }
-
-  static int _compare(LayerPosition a, LayerPosition b) =>
-      a.$1 != b.$1 ? a.$1 - b.$1 : a.$2 - b.$2;
 
   static BoardState _replay(Level level, Iterable<Pour> pours) {
     var s = BoardState.initial(level);
