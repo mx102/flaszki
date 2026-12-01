@@ -115,4 +115,45 @@ void main() {
     final saved = Game.fromJson(jsonDecode(disk.data['level']!)['data']);
     expect(saved.level.toJson(), newGen(2).level.toJson());
   });
+
+  testWidgets('kill mid-Level with Hidden Layers → relaunch restores board, '
+      'Undo history and revealed set exactly', (tester) async {
+    // Level 1 played on the board of Level 150 (3 Hidden Layers).
+    final g = generate(150);
+    GeneratedLevel hiddenGen(int n) => GeneratedLevel(
+      levelNumber: n,
+      level: g.level,
+      params: g.params,
+      attempts: g.attempts,
+      usedFallback: g.usedFallback,
+      report: g.report,
+    );
+    expect(g.level.hidden, isNotEmpty);
+    await launch(tester, tracking(hiddenGen));
+    await tester.tap(find.byKey(const ValueKey('hidden-intro-ok')));
+    await tester.pumpAndSettle();
+
+    // Play until something is revealed, then Undo that Pour (reveal kept).
+    final expected = Game(g.level);
+    final sol = g.report.solution!;
+    var played = 0;
+    while (expected.revealed.isEmpty) {
+      final p = sol[played++];
+      expected.pour(p.from, p.to);
+      await pour(tester, p);
+    }
+    await tester.tap(find.byKey(const ValueKey('undo')));
+    await tester.pumpAndSettle();
+    expected.undo();
+    final before = jsonDecode(disk.data['level']!);
+    expect(before['data']['revealed'], isNotEmpty);
+
+    await launch(tester, tracking(hiddenGen));
+    expect(requested, [2], reason: 'Level 1 restored, not regenerated');
+    expect(jsonDecode(disk.data['level']!), before);
+    final saved = Game.fromJson(jsonDecode(disk.data['level']!)['data']);
+    expect(saved.toJson(), expected.toJson());
+    expect(saved.revealed, expected.revealed);
+    expect(saved.pours, sol.take(played - 1));
+  });
 }
