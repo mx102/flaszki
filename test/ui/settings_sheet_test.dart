@@ -121,6 +121,22 @@ void main() {
     expect(tester.widget<SwitchListTile>(_sound).value, isFalse);
   });
 
+  testWidgets('toggles keep the Hidden Layers intro "seen" flag', (
+    tester,
+  ) async {
+    SaveStore(disk).saveSettings(const Settings(hiddenIntroSeen: true));
+    await launch(tester);
+    await openSheet(tester);
+    await tester.tap(_sound);
+    await tester.pumpAndSettle();
+    await tester.tap(_patterns);
+    await tester.pumpAndSettle();
+    final seen = SaveStore(disk).initial.settings;
+    expect(seen.hiddenIntroSeen, isTrue);
+    expect(seen.sound, isFalse);
+    expect(seen.colorblindPatterns, isTrue);
+  });
+
   testWidgets('Back closes the sheet', (tester) async {
     await launch(tester);
     await openSheet(tester);
