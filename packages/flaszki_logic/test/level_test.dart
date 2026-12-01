@@ -89,4 +89,12 @@ void main() {
       }
     });
   });
+
+  test('layersByFlask groups Layer positions by Flask', () {
+    expect(layersByFlask(const [(2, 1), (0, 0), (2, 0)]), {
+      0: {0},
+      2: {0, 1},
+    });
+    expect(layersByFlask(const []), isEmpty);
+  });
 }

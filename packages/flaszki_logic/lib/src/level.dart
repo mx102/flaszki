@@ -45,8 +45,18 @@ class Flask {
 /// index (0 = bottom).
 typedef LayerPosition = (int flask, int layer);
 
-int _comparePositions(LayerPosition a, LayerPosition b) =>
+/// Orders Layer positions by Flask, then Layer (bottom first).
+int compareLayerPositions(LayerPosition a, LayerPosition b) =>
     a.$1 != b.$1 ? a.$1 - b.$1 : a.$2 - b.$2;
+
+/// Layer indices of [positions], grouped by Flask.
+Map<int, Set<int>> layersByFlask(Iterable<LayerPosition> positions) {
+  final out = <int, Set<int>>{};
+  for (final (f, j) in positions) {
+    (out[f] ??= {}).add(j);
+  }
+  return out;
+}
 
 /// A Level: initial Flasks plus Goal Queue (head first), plus the positions
 /// of its Hidden Layers (PRD v1.1 §3.3). Immutable.
@@ -57,7 +67,7 @@ class Level {
     Iterable<LayerPosition> hidden = const [],
   }) : flasks = List.unmodifiable(flasks),
        goalQueue = List.unmodifiable(goalQueue),
-       hidden = List.unmodifiable(hidden.toList()..sort(_comparePositions));
+       hidden = List.unmodifiable(hidden.toList()..sort(compareLayerPositions));
 
   /// Parses `{flasks: [[int]], goalQueue: [int], hidden?: [[int, int]]}`.
   /// Throws [FormatException] on bad shape, Color ids outside 0–11, Flasks
