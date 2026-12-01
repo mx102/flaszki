@@ -41,14 +41,28 @@ class Flask {
   String toString() => 'Flask$layers';
 }
 
-/// A Level: initial Flasks plus Goal Queue (head first). Immutable.
-class Level {
-  Level({required Iterable<Flask> flasks, required Iterable<int> goalQueue})
-    : flasks = List.unmodifiable(flasks),
-      goalQueue = List.unmodifiable(goalQueue);
+/// A Layer's position in a Level's initial snapshot: Flask index, then Layer
+/// index (0 = bottom).
+typedef LayerPosition = (int flask, int layer);
 
-  /// Parses `{flasks: [[int]], goalQueue: [int]}`. Throws [FormatException]
-  /// on bad shape, Color ids outside 0–11, or Flasks over capacity.
+int _comparePositions(LayerPosition a, LayerPosition b) =>
+    a.$1 != b.$1 ? a.$1 - b.$1 : a.$2 - b.$2;
+
+/// A Level: initial Flasks plus Goal Queue (head first), plus the positions
+/// of its Hidden Layers (PRD v1.1 §3.3). Immutable.
+class Level {
+  Level({
+    required Iterable<Flask> flasks,
+    required Iterable<int> goalQueue,
+    Iterable<LayerPosition> hidden = const [],
+  }) : flasks = List.unmodifiable(flasks),
+       goalQueue = List.unmodifiable(goalQueue),
+       hidden = List.unmodifiable(hidden.toList()..sort(_comparePositions));
+
+  /// Parses `{flasks: [[int]], goalQueue: [int], hidden?: [[int, int]]}`.
+  /// Throws [FormatException] on bad shape, Color ids outside 0–11, Flasks
+  /// over capacity, or a hidden position that is duplicated or not a
+  /// non-top Layer.
   factory Level.fromJson(Object? json) {
     if (json is! Map) throw const FormatException('Level: not a map');
     final flasks = json['flasks'];
@@ -56,25 +70,63 @@ class Level {
     if (flasks is! List || queue is! List) {
       throw const FormatException('Level: missing flasks/goalQueue');
     }
+    final parsed = [
+      for (final f in flasks)
+        if (f is List && f.length <= flaskCapacity)
+          Flask(f.map(_color))
+        else
+          throw FormatException('Level: bad Flask $f'),
+    ];
+    final hidden = json['hidden'] ?? const [];
+    if (hidden is! List) throw const FormatException('Level: bad hidden');
+    final positions = <LayerPosition>[];
+    for (final h in hidden) {
+      final pos = _position(h, parsed);
+      if (positions.contains(pos)) {
+        throw FormatException('Level: duplicate hidden $h');
+      }
+      positions.add(pos);
+    }
     return Level(
-      flasks: [
-        for (final f in flasks)
-          if (f is List && f.length <= flaskCapacity)
-            Flask(f.map(_color))
-          else
-            throw FormatException('Level: bad Flask $f'),
-      ],
+      flasks: parsed,
       goalQueue: queue.map(_color),
+      hidden: positions,
     );
   }
 
   final List<Flask> flasks;
   final List<int> goalQueue;
 
+  /// Hidden Layers in the initial snapshot, sorted by (Flask, Layer). Empty
+  /// below Level 100.
+  final List<LayerPosition> hidden;
+
+  /// `hidden` is written only when non-empty, so JSON of Levels without
+  /// Hidden Layers is byte-identical to v1.0.
   Map<String, Object?> toJson() => {
     'flasks': [for (final f in flasks) f.layers],
     'goalQueue': goalQueue,
+    if (hidden.isNotEmpty)
+      'hidden': [
+        for (final (f, l) in hidden) [f, l],
+      ],
   };
+
+  /// A non-top Layer of a Flask in [flasks].
+  static LayerPosition _position(Object? h, List<Flask> flasks) {
+    if (h is List && h.length == 2) {
+      final [f, l] = h;
+      if (f is int &&
+          l is int &&
+          f >= 0 &&
+          f < flasks.length &&
+          l >= 0 &&
+          l < flasks[f].layers.length - 1) {
+        return (f, l);
+      }
+    }
+    throw FormatException('Level: bad hidden $h');
+  }
 
   static int _color(Object? c) {
     if (c is int && c >= 0 && c < maxColors) return c;
@@ -85,11 +137,15 @@ class Level {
   bool operator ==(Object other) =>
       other is Level &&
       listEquals(other.flasks, flasks) &&
-      listEquals(other.goalQueue, goalQueue);
+      listEquals(other.goalQueue, goalQueue) &&
+      listEquals(other.hidden, hidden);
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(flasks), Object.hashAll(goalQueue));
+  int get hashCode => Object.hash(
+    Object.hashAll(flasks),
+    Object.hashAll(goalQueue),
+    Object.hashAll(hidden),
+  );
 }
 
 /// Element-wise list equality.
