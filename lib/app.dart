@@ -27,6 +27,7 @@ class FlaszkiApp extends StatefulWidget {
     this.version,
     this.openUrl = launchUrl,
     this.audioOut,
+    this.smokeDrift = false,
   });
 
   final LevelSource levelSource;
@@ -45,6 +46,10 @@ class FlaszkiApp extends StatefulWidget {
 
   /// Sound output (#29); `null` = silent.
   final AudioOut? audioOut;
+
+  /// Hidden Layer smoke drifts (PRD v1.1 §4.1); off in tests so they
+  /// settle.
+  final bool smokeDrift;
 
   @override
   State<FlaszkiApp> createState() => _FlaszkiAppState();
@@ -131,6 +136,7 @@ class _FlaszkiAppState extends State<FlaszkiApp> {
                 onSolved: widget.save?.solved,
                 onOpenSettings: _openSettings,
                 audio: _audio,
+                smokeDrift: widget.smokeDrift,
                 hiddenIntroSeen: _settings.value.hiddenIntroSeen,
                 onHiddenIntroDismissed: () => _settings.value = _settings.value
                     .copyWith(hiddenIntroSeen: true),

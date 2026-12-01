@@ -261,6 +261,77 @@ void main() {
       expect(juice.sealOf(1)!.start, closeTo(0.1, 1e-9));
     });
 
+    group('reveal (PRD v1.1 §4.2)', () {
+      void revealPour(double now, List<(int, int)> revealed) => juice.pour(
+        from: 0,
+        to: 1,
+        color: 3,
+        layers: 1,
+        sourceBefore: const [5, 3],
+        targetBefore: const [3, 3, 3],
+        revealed: revealed,
+        now: now,
+      );
+
+      test('swirls start just after the Pour lands, ~0.6 s each', () {
+        revealPour(0, const [(0, 0)]);
+        final lands = PourTiming(1).landsAt;
+        expect(juice.revealsOf(0, lands - 0.01), {0: 0.0});
+        final r = juice.revealOf(0, 0)!;
+        expect(r.start - lands, inInclusiveRange(0, 0.1));
+        expect(r.end - r.start, closeTo(0.6, 0.05));
+        expect(juice.revealsOf(0, r.start + 0.3)[0], inExclusiveRange(0, 1));
+        expect(juice.revealsOf(0, r.end + 0.01), isEmpty);
+      });
+
+      test('several at once are staggered ~0.12 s, bottom → top', () {
+        revealPour(0, const [(1, 2), (1, 0), (1, 1)]);
+        final starts = [
+          for (var j = 0; j < 3; j++) juice.revealOf(1, j)!.start,
+        ];
+        expect(starts[1] - starts[0], closeTo(0.12, 1e-9));
+        expect(starts[2] - starts[1], closeTo(0.12, 1e-9));
+      });
+
+      test('one reveal cue per revealed Layer, as each swirl starts', () {
+        revealPour(0, const [(0, 0), (1, 0), (1, 1)]);
+        juice.advance(juice.revealOf(1, 0)!.start - 0.001);
+        expect(kinds().where((k) => k.startsWith('reveal')), isEmpty);
+        juice.advance(10);
+        expect(kinds().where((k) => k.startsWith('reveal')), [
+          'reveal:0',
+          'reveal:1',
+          'reveal:1',
+        ]);
+        expect(juice.isActive, isFalse);
+      });
+
+      test('keeps the juice active until the last swirl ends', () {
+        revealPour(0, const [(1, 0), (1, 1), (1, 2)]);
+        final end = juice.revealOf(1, 2)!.end;
+        juice.advance(end - 0.01);
+        expect(juice.isActive, isTrue);
+        juice.advance(end + 0.01);
+        expect(juice.isActive, isFalse);
+      });
+
+      test('a new Pour on the Flask ends its swirl, still cued once', () {
+        revealPour(0, const [(0, 0)]);
+        pour(0, 2, 0.1);
+        expect(juice.revealsOf(0, 0.2), isEmpty);
+        juice.advance(10);
+        expect(kinds().where((k) => k == 'reveal:0').length, 1);
+      });
+
+      test('Undo / Restart drop swirls silently', () {
+        revealPour(0, const [(0, 0)]);
+        juice.clear();
+        juice.advance(10);
+        expect(juice.revealsOf(0, 1), isEmpty);
+        expect(kinds().where((k) => k.startsWith('reveal')), isEmpty);
+      });
+    });
+
     test('clear (Undo/Restart) drops everything; reverse reflow cue', () {
       pour(0, 1, 0, sealed: [1]);
       juice.clear(restored: [1]);

@@ -27,6 +27,9 @@ Michał Dratkowski (Flaszki), licensed
 | `assets/audio/waitingCork_3.ogg` | Waiting Completed Flask: cork squeak | CC BY 4.0 |
 | `assets/audio/solved_1.ogg` | Solved: chime arpeggio | CC BY 4.0 |
 | `assets/audio/undo_1.ogg` | Undo: reverse swish | CC BY 4.0 |
+| `assets/audio/reveal_1.ogg` | Hidden Layer revealed: soft glass shimmer | CC BY 4.0 |
+| `assets/audio/reveal_2.ogg` | Hidden Layer revealed: soft glass shimmer | CC BY 4.0 |
+| `assets/audio/reveal_3.ogg` | Hidden Layer revealed: soft glass shimmer | CC BY 4.0 |
 
 ## Third-party assets
 

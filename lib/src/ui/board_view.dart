@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flaszki_logic/flaszki_logic.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import '../play/board_layout.dart';
@@ -41,12 +42,16 @@ class BoardView extends StatelessWidget {
     this.reflow = reflowDuration,
     this.orbCenter,
     this.hidden = const [],
+    this.smokeClock,
   });
 
   final BoardState state;
 
   /// Hidden Layers still hidden on [state] (`Game.hidden`), drawn as smoke.
   final List<LayerPosition> hidden;
+
+  /// Drives the drift of the smoke (PRD v1.1 §4.1); `null` = still.
+  final ValueListenable<double>? smokeClock;
   final BoardMetrics metrics;
   final int? selected;
 
@@ -172,6 +177,7 @@ class BoardView extends StatelessWidget {
             front.add(i);
           }
         }
+        final swirls = j?.revealsOf(i, now) ?? const <int, double>{};
         Widget glass = FlaskView(
           index: i,
           flask: state.flasks[i],
@@ -183,6 +189,10 @@ class BoardView extends StatelessWidget {
           wobblePhase: phase,
           corkDrop: cork,
           hidden: smoke[i] ?? const {},
+          reveals: swirls,
+          smokeClock: smoke.containsKey(i) || swirls.isNotEmpty
+              ? smokeClock
+              : null,
         );
         if (offset != Offset.zero || scale != 1 || alpha != 1) {
           glass = Transform.translate(
