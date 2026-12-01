@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../../play/board_layout.dart' show neckRatio;
 import '../color_fill.dart';
 import '../color_pattern.dart';
+import 'layer_paint.dart';
 import 'style_a.dart';
 
 /// One fluid band: [layers] (may be fractional, for pour animation #27)
@@ -36,7 +37,7 @@ class FluidBand {
 }
 
 /// Layers bottom → top as bands; same-Color neighbours merge (PRD §5).
-/// Slots in [hidden] are Hidden Layers: each is its own band, never merged
+/// Layers in [hidden] are Hidden Layers: each is its own band, never merged
 /// with a neighbour (PRD v1.1 §4.1).
 List<FluidBand> fluidBands(List<int> layers, {Set<int> hidden = const {}}) {
   final out = <FluidBand>[];
@@ -112,7 +113,7 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
 
   final List<FluidBand> bands;
 
-  /// Swirl reveals (PRD v1.1 §4.2): Layer slot → progress. At 0 the slot is
+  /// Swirl reveals (PRD v1.1 §4.2): Layer → progress. At 0 the Layer is
   /// still smoke; then its real Color grows as a circle from the "?" with a
   /// fading white ring; at 1 it is a plain band.
   final Map<int, double> reveals;
@@ -167,18 +168,18 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
       final top = surface - thick * b.layers;
       final last = i == shown.length - 1;
       if (b.hidden) {
-        paintSmoke(
-          canvas,
-          w,
-          top,
-          surface,
-          y,
-          seed: i,
-          drift: smokeClock?.value ?? 0,
-        );
+        final box = (width: w, top: top, bottom: surface, fillBottom: y);
+        paintSmoke(canvas, box, seed: i, drift: smokeClock?.value ?? 0);
         final p = swirl[i];
         if (p != null && p > 0) {
-          _paintSwirl(canvas, w, top, surface, y, b.color, p, tile);
+          paintSwirl(
+            canvas,
+            box,
+            color: b.color,
+            progress: p,
+            patterned: patterned,
+            tile: tile,
+          );
         }
         if (i > 0) {
           // Thin seam: a Hidden Layer never merges with its neighbour.
@@ -205,7 +206,7 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
         ..lineTo(h, top)
         ..lineTo(h, y + 1)
         ..close();
-      canvas.drawPath(body, _fill(col, w, top, y));
+      canvas.drawPath(body, bandFill(col, w, top, y));
       if (patterned) {
         paintPattern(
           canvas,
@@ -254,20 +255,8 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
     canvas.restore();
   }
 
-  /// A band's horizontal gradient (darker edges) for Color [col].
-  static Paint _fill(Color col, double w, double top, double bottom) =>
-      Paint()
-        ..shader = LinearGradient(
-          colors: [
-            StyleA.shade(col, -0.35),
-            StyleA.shade(col, 0.12),
-            StyleA.shade(col, -0.45),
-          ],
-          stops: const [0, 0.45, 1],
-        ).createShader(Rect.fromLTRB(-w / 2, top, w / 2, bottom));
-
-  /// [bands] with each slot in [reveals] still swirling split out as its own
-  /// hidden band (smoke under the swirl), plus band index → progress.
+  /// [bands] with each Layer in [reveals] still swirling split out as its
+  /// own hidden band (smoke under the swirl), plus band index → progress.
   (List<FluidBand>, Map<int, double>) _splitReveals(List<FluidBand> bands) {
     if (reveals.isEmpty) return (bands, const {});
     final active = {
@@ -289,7 +278,7 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
       }
       var from = base, rest = b.layers;
       for (final j in active.keys.toList()..sort()) {
-        // Only whole slots inside a visible band split out.
+        // Only whole Layers inside a visible band split out.
         if (b.hidden || j < from || j + 1 > base + b.layers + 1e-9) continue;
         if (j > from) out.add(FluidBand(b.color, j - from));
         swirl[out.length] = active[j]!;
@@ -304,102 +293,6 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
   }
 
   static bool _whole(double x) => (x - x.round()).abs() < 1e-9;
-
-  /// Swirl (PRD v1.1 §4.2, prototype reveal 3) over a slot's smoke: Color
-  /// [color] (with its pattern if on) in a circle growing from the "?", and
-  /// a fading white ring; [p] = progress 0..1. Clipped to the slot.
-  void _paintSwirl(
-    Canvas canvas,
-    double w,
-    double top,
-    double slotBottom,
-    double fillBottom,
-    int color,
-    double p,
-    double tile,
-  ) {
-    final c = Offset(0, (top + slotBottom) / 2);
-    final r = (1 - math.pow(1 - p, 3)) * w * 1.1;
-    final col = StyleA.color(color);
-    final slot = Rect.fromLTRB(-w, top, w, fillBottom + 1);
-    canvas.save();
-    canvas.clipRect(slot);
-    canvas.save();
-    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: r)));
-    canvas.drawRect(slot, _fill(col, w, top, fillBottom));
-    if (patterned) {
-      paintPattern(
-        canvas,
-        Rect.fromLTRB(-w / 2, top, w / 2, fillBottom + 1),
-        color,
-        col,
-        tile: tile,
-      );
-    }
-    canvas.restore();
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = Color.fromRGBO(255, 255, 255, 0.6 * (1 - p)),
-    );
-    canvas.restore();
-  }
-
-  /// One Hidden Layer as smoke (PRD v1.1 §4.1, prototype variant A): a
-  /// murky blue-grey horizontal gradient with soft puffs drifting with
-  /// [drift] (seconds; 0 = their rest pose) and an italic "?" centred on its
-  /// slot ([top]..[slotBottom]); the fill runs
-  /// down to [fillBottom] (the round bottom for slot 0). Level frame, tube
-  /// centred at x = 0, [w] wide. Never uses the Layer's Color or pattern.
-  /// The reveal (#54) draws over this.
-  static void paintSmoke(
-    Canvas canvas,
-    double w,
-    double top,
-    double slotBottom,
-    double fillBottom, {
-    int seed = 0,
-    double drift = 0,
-  }) {
-    final hh = slotBottom - top;
-    if (hh <= 0 || w <= 0) return;
-    final cy = (top + slotBottom) / 2;
-    final fill = Rect.fromLTRB(-w, top, w, fillBottom + 1);
-    canvas.drawRect(
-      fill,
-      Paint()
-        ..shader = const LinearGradient(
-          colors: StyleA.smoke,
-          stops: [0, 0.45, 1],
-        ).createShader(Rect.fromLTRB(-w / 2, top, w / 2, fillBottom)),
-    );
-    for (var k = 0; k < 4; k++) {
-      final ph = drift * 0.6 + seed * 1.7 + k * 1.9;
-      final c = Offset(
-        math.sin(ph) * w * 0.3,
-        cy + math.cos(ph * 0.7) * hh * 0.25,
-      );
-      canvas.drawRect(
-        fill,
-        Paint()
-          ..shader = RadialGradient(
-            colors: const [StyleA.smokePuff, Color(0x00C8D7EB)],
-          ).createShader(Rect.fromCircle(center: c, radius: w * 0.45)),
-      );
-    }
-    final q = TextPainter(
-      text: TextSpan(
-        text: '?',
-        style: StyleA.serifItalic.copyWith(fontSize: hh * 0.8, height: 1),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    q.paint(canvas, Offset(-q.width / 2, cy - q.height / 2 + hh * 0.8 * 0.04));
-    q.dispose();
-  }
 
   @override
   bool shouldRepaint(FlaskPainter old) =>
