@@ -130,6 +130,8 @@ void main() {
     );
     expect(g.level.hidden, isNotEmpty);
     await launch(tester, tracking(hiddenGen));
+    await tester.tap(find.byKey(const ValueKey('hidden-intro-ok')));
+    await tester.pumpAndSettle();
 
     // Play until something is revealed, then Undo that Pour (reveal kept).
     final expected = Game(g.level);
