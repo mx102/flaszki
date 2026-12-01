@@ -26,4 +26,16 @@ void main() {
     final got = [for (var n = 1; n <= 100; n++) levelHash(generate(n).level)];
     expect(got, goldenHashes);
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('hidden table is for the current hiddenLayerVersion', () {
+    expect(hiddenLayerVersion, goldenHiddenLayerVersion);
+    expect(goldenHiddenHashes, hasLength(101));
+  });
+
+  test('Levels 100–200 match golden Hidden Layer fingerprints', () {
+    final got = [
+      for (var n = 100; n <= 200; n++) hiddenHash(generate(n).level),
+    ];
+    expect(got, goldenHiddenHashes);
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
