@@ -165,6 +165,23 @@ void main() {
       });
     });
 
+    testWidgets('a Layer still smoke in Pour bands swirls the same', (
+      tester,
+    ) async {
+      // A Pour frame keeps a moved Hidden Layer as a hidden band; once the
+      // Pour lands its Swirl runs over that band.
+      await tester.runAsync(() async {
+        const pouring = [FluidBand(1, 1, hidden: true), FluidBand(3, 1)];
+        for (final p in [0.05, 0.6, 1.0]) {
+          final fromPour = await _render(
+            FlaskPainter(pouring, reveals: {0: p}),
+          );
+          final fromGame = await _render(swirl(p));
+          expect(_slot(fromPour, 0), _slot(fromGame, 0), reason: 'p $p');
+        }
+      });
+    });
+
     testWidgets('done: a plain band', (tester) async {
       await tester.runAsync(() async {
         final color = await _render(const FlaskPainter(plain));

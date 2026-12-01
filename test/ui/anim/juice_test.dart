@@ -3,7 +3,8 @@ import 'package:flaszki/src/ui/style/flask_painter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 List<FluidBand> _round(List<FluidBand> bs) => [
-  for (final b in bs) FluidBand(b.color, (b.layers * 1e6).round() / 1e6),
+  for (final b in bs)
+    FluidBand(b.color, (b.layers * 1e6).round() / 1e6, hidden: b.hidden),
 ];
 
 void main() {
@@ -25,8 +26,8 @@ void main() {
       to: 2,
       color: 1,
       layers: 2,
-      sourceBefore: const [0, 1, 1],
-      targetBefore: const [],
+      source: const FlaskLayers([0, 1, 1]),
+      target: const FlaskLayers([]),
       start: 10,
     );
     final tm = PourTiming(2);
@@ -78,10 +79,8 @@ void main() {
         to: 1,
         color: 1,
         layers: 1,
-        sourceBefore: const [5, 5, 1],
-        targetBefore: const [0, 1],
-        sourceHidden: const {0, 1},
-        targetHidden: const {0},
+        source: const FlaskLayers([5, 5, 1], hidden: {0, 1}),
+        target: const FlaskLayers([0, 1], hidden: {0}),
         start: 0,
       );
       final t = PourTiming(1);
@@ -97,6 +96,64 @@ void main() {
         FluidBand(0, 1, hidden: true),
         FluidBand(1, 2),
       ]);
+    });
+
+    group('a Pour moving a Hidden Layer (PRD v1.1 §4.1, §7)', () {
+      // Source [0, 1, 1?, 1] pours its run of three 1s (slot 2 hidden) into
+      // an empty target: it lands in target slot 1, still smoke.
+      final m = PourAnim(
+        from: 0,
+        to: 1,
+        color: 1,
+        layers: 3,
+        source: const FlaskLayers([0, 1, 1, 1], hidden: {2}),
+        target: const FlaskLayers([]),
+        start: 0,
+      );
+      final t = PourTiming(3);
+      PourFrame at(double moved) => m.frameAt(t.move + t.pour * moved / 3);
+
+      test('the source drains from the top, past the Hidden Layer', () {
+        expect(_round(at(0.5).source), const [
+          FluidBand(0, 1),
+          FluidBand(1, 1),
+          FluidBand(1, 1, hidden: true),
+          FluidBand(1, 0.5),
+        ]);
+        expect(_round(at(1.5).source), const [
+          FluidBand(0, 1),
+          FluidBand(1, 1),
+          FluidBand(1, 0.5, hidden: true),
+        ]);
+        expect(_round(at(2.5).source), const [
+          FluidBand(0, 1),
+          FluidBand(1, 0.5),
+        ]);
+      });
+
+      test('the moved Hidden Layer is smoke in the target, never Color', () {
+        expect(_round(at(0.5).target), const [FluidBand(1, 0.5)]);
+        expect(_round(at(1.5).target), const [
+          FluidBand(1, 1),
+          FluidBand(1, 0.5, hidden: true),
+        ]);
+        expect(_round(at(2.5).target), const [
+          FluidBand(1, 1),
+          FluidBand(1, 1, hidden: true),
+          FluidBand(1, 0.5),
+        ]);
+      });
+
+      test('landed and done: still smoke (the Swirl reveals it)', () {
+        const after = [
+          FluidBand(1, 1),
+          FluidBand(1, 1, hidden: true),
+          FluidBand(1, 1),
+        ];
+        expect(_round(m.frameAt(t.landsAt).target), after);
+        expect(m.frameAt(t.total).target, after);
+        expect(m.frameAt(t.total).source, const [FluidBand(0, 1)]);
+      });
     });
   });
 
@@ -119,8 +176,8 @@ void main() {
       to: to,
       color: 3,
       layers: layers,
-      sourceBefore: List.filled(layers, 3),
-      targetBefore: const [],
+      source: FlaskLayers(List.filled(layers, 3)),
+      target: const FlaskLayers([]),
       sealed: {for (final s in sealed) s: 3},
       now: now,
     );
@@ -189,8 +246,8 @@ void main() {
         to: 1,
         color: 3,
         layers: 1,
-        sourceBefore: const [3],
-        targetBefore: const [3, 3, 3],
+        source: const FlaskLayers([3]),
+        target: const FlaskLayers([3, 3, 3]),
         now: 0,
       );
       juice.advance(PourTiming(1).landsAt - 0.01);
@@ -205,8 +262,8 @@ void main() {
         to: 1,
         color: 3,
         layers: 1,
-        sourceBefore: const [3],
-        targetBefore: const [3, 3, 3],
+        source: const FlaskLayers([3]),
+        target: const FlaskLayers([3, 3, 3]),
         sealed: const {1: 3},
         now: 0,
       );
@@ -215,8 +272,8 @@ void main() {
         to: 4,
         color: 3,
         layers: 1,
-        sourceBefore: const [3],
-        targetBefore: const [5, 3, 3],
+        source: const FlaskLayers([3]),
+        target: const FlaskLayers([5, 3, 3]),
         now: 0,
       );
       juice.advance(5);
@@ -267,35 +324,41 @@ void main() {
         to: 1,
         color: 3,
         layers: 1,
-        sourceBefore: const [5, 3],
-        targetBefore: const [3, 3, 3],
+        source: const FlaskLayers([5, 3]),
+        target: const FlaskLayers([3, 3, 3]),
         revealed: revealed,
         now: now,
       );
+
+      /// Start and length of Layer [j]'s swirl in Flask [f], read back from
+      /// its progress at two moments mid-swirl.
+      (double, double) swirl(int f, int j) {
+        final t1 = PourTiming(1).landsAt + 0.35, t2 = t1 + 0.1;
+        final p1 = juice.revealsOf(f, t1)[j]!, p2 = juice.revealsOf(f, t2)[j]!;
+        final length = (t2 - t1) / (p2 - p1);
+        return (t1 - p1 * length, length);
+      }
 
       test('swirls start just after the Pour lands, ~0.6 s each', () {
         revealPour(0, const [(0, 0)]);
         final lands = PourTiming(1).landsAt;
         expect(juice.revealsOf(0, lands - 0.01), {0: 0.0});
-        final r = juice.revealOf(0, 0)!;
-        expect(r.start - lands, inInclusiveRange(0, 0.1));
-        expect(r.end - r.start, closeTo(0.6, 0.05));
-        expect(juice.revealsOf(0, r.start + 0.3)[0], inExclusiveRange(0, 1));
-        expect(juice.revealsOf(0, r.end + 0.01), isEmpty);
+        final (start, length) = swirl(0, 0);
+        expect(start - lands, inInclusiveRange(0, 0.1));
+        expect(length, closeTo(0.6, 0.05));
+        expect(juice.revealsOf(0, start + length + 0.01), isEmpty);
       });
 
       test('several at once are staggered ~0.12 s, bottom → top', () {
         revealPour(0, const [(1, 2), (1, 0), (1, 1)]);
-        final starts = [
-          for (var j = 0; j < 3; j++) juice.revealOf(1, j)!.start,
-        ];
+        final starts = [for (var j = 0; j < 3; j++) swirl(1, j).$1];
         expect(starts[1] - starts[0], closeTo(0.12, 1e-9));
         expect(starts[2] - starts[1], closeTo(0.12, 1e-9));
       });
 
       test('one reveal cue per revealed Layer, as each swirl starts', () {
         revealPour(0, const [(0, 0), (1, 0), (1, 1)]);
-        juice.advance(juice.revealOf(1, 0)!.start - 0.001);
+        juice.advance(swirl(1, 0).$1 - 0.001);
         expect(kinds().where((k) => k.startsWith('reveal')), isEmpty);
         juice.advance(10);
         expect(kinds().where((k) => k.startsWith('reveal')), [
@@ -308,7 +371,8 @@ void main() {
 
       test('keeps the juice active until the last swirl ends', () {
         revealPour(0, const [(1, 0), (1, 1), (1, 2)]);
-        final end = juice.revealOf(1, 2)!.end;
+        final (start, length) = swirl(1, 2);
+        final end = start + length;
         juice.advance(end - 0.01);
         expect(juice.isActive, isTrue);
         juice.advance(end + 0.01);

@@ -45,9 +45,9 @@ class Arrangements {
 }
 
 /// Up to [k] arrangements consistent with [view]: the true one plus random
-/// shuffles of the hidden Colors over the "?" positions, kept only if no
-/// Flask holding a "?" is Completed (the player would see it revealed) and
-/// the state is solvable. At most [tries] shuffles.
+/// shuffles of the Hidden Layers' Colors over the "?" positions, kept only
+/// if no Flask holding a "?" is Completed (the player would see it revealed)
+/// and the state is solvable. At most [tries] shuffles.
 Arrangements sampleArrangements(
   PlayerView view, {
   required int k,

@@ -35,11 +35,11 @@ class FlaskView extends StatelessWidget {
   final Flask flask;
   final BoardMetrics metrics;
 
-  /// Slots of [flask] that are Hidden Layers, drawn as smoke with "?"
+  /// Layers of [flask] that are Hidden Layers, drawn as smoke with "?"
   /// (PRD v1.1 §4.1). Ignored when [bands] is given (they carry their own).
   final Set<int> hidden;
 
-  /// Swirl reveals in progress (slot → 0..1), PRD v1.1 §4.2.
+  /// Swirl reveals in progress (Layer → 0..1), PRD v1.1 §4.2.
   final Map<int, double> reveals;
 
   /// Drives the smoke's drift; `null` = still.
