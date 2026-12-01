@@ -9,30 +9,40 @@ import '../color_pattern.dart';
 import 'style_a.dart';
 
 /// One fluid band: [layers] (may be fractional, for pour animation #27)
-/// of Color [color]. Bottom → top in a Flask.
+/// of Color [color]. Bottom → top in a Flask. A [hidden] band is one Hidden
+/// Layer, drawn as smoke with "?" (PRD v1.1 §4.1); its [color] is never
+/// painted.
 @immutable
 class FluidBand {
-  const FluidBand(this.color, this.layers);
+  const FluidBand(this.color, this.layers, {this.hidden = false});
 
   final int color;
   final double layers;
+  final bool hidden;
 
   @override
   bool operator ==(Object other) =>
-      other is FluidBand && other.color == color && other.layers == layers;
+      other is FluidBand &&
+      other.color == color &&
+      other.layers == layers &&
+      other.hidden == hidden;
 
   @override
-  int get hashCode => Object.hash(color, layers);
+  int get hashCode => Object.hash(color, layers, hidden);
 
   @override
-  String toString() => 'FluidBand($color × $layers)';
+  String toString() => 'FluidBand($color × $layers${hidden ? ' ?' : ''})';
 }
 
 /// Layers bottom → top as bands; same-Color neighbours merge (PRD §5).
-List<FluidBand> fluidBands(List<int> layers) {
+/// Slots in [hidden] are Hidden Layers: each is its own band, never merged
+/// with a neighbour (PRD v1.1 §4.1).
+List<FluidBand> fluidBands(List<int> layers, {Set<int> hidden = const {}}) {
   final out = <FluidBand>[];
-  for (final c in layers) {
-    if (out.isNotEmpty && out.last.color == c) {
+  for (final (j, c) in layers.indexed) {
+    if (hidden.contains(j)) {
+      out.add(FluidBand(c, 1, hidden: true));
+    } else if (out.isNotEmpty && !out.last.hidden && out.last.color == c) {
       out.last = FluidBand(c, out.last.layers + 1);
     } else {
       out.add(FluidBand(c, 1));
@@ -142,8 +152,20 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
     ];
     for (final (i, b) in shown.indexed) {
       final top = surface - thick * b.layers;
-      final col = StyleA.color(b.color);
       final last = i == shown.length - 1;
+      if (b.hidden) {
+        paintSmoke(canvas, w, top, surface, y, seed: i);
+        if (i > 0) {
+          // Thin seam: a Hidden Layer never merges with its neighbour.
+          canvas.drawRect(
+            Rect.fromLTRB(-h, y - 0.75, h, y + 0.75),
+            Paint()..color = StyleA.smokeSeam,
+          );
+        }
+        y = surface = top;
+        continue;
+      }
+      final col = StyleA.color(b.color);
       final amp = last ? wobble * g.layer : 0.0;
       final body = Path()
         ..moveTo(-h, y + 1)
@@ -216,6 +238,57 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
       Paint()..color = const Color(0x1AFFFFFF),
     );
     canvas.restore();
+  }
+
+  /// One Hidden Layer as smoke (PRD v1.1 §4.1, prototype variant A): a
+  /// murky blue-grey horizontal gradient with soft static puffs and an
+  /// italic "?" centred on its slot ([top]..[slotBottom]); the fill runs
+  /// down to [fillBottom] (the round bottom for slot 0). Level frame, tube
+  /// centred at x = 0, [w] wide. Never uses the Layer's Color or pattern.
+  /// The reveal (#54) draws over this.
+  static void paintSmoke(
+    Canvas canvas,
+    double w,
+    double top,
+    double slotBottom,
+    double fillBottom, {
+    int seed = 0,
+  }) {
+    final hh = slotBottom - top;
+    if (hh <= 0 || w <= 0) return;
+    final cy = (top + slotBottom) / 2;
+    final fill = Rect.fromLTRB(-w, top, w, fillBottom + 1);
+    canvas.drawRect(
+      fill,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: StyleA.smoke,
+          stops: [0, 0.45, 1],
+        ).createShader(Rect.fromLTRB(-w / 2, top, w / 2, fillBottom)),
+    );
+    for (var k = 0; k < 4; k++) {
+      final ph = seed * 1.7 + k * 1.9;
+      final c = Offset(
+        math.sin(ph) * w * 0.3,
+        cy + math.cos(ph * 0.7) * hh * 0.25,
+      );
+      canvas.drawRect(
+        fill,
+        Paint()
+          ..shader = RadialGradient(
+            colors: const [StyleA.smokePuff, Color(0x00C8D7EB)],
+          ).createShader(Rect.fromCircle(center: c, radius: w * 0.45)),
+      );
+    }
+    final q = TextPainter(
+      text: TextSpan(
+        text: '?',
+        style: StyleA.serifItalic.copyWith(fontSize: hh * 0.8, height: 1),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    q.paint(canvas, Offset(-q.width / 2, cy - q.height / 2 + hh * 0.8 * 0.04));
+    q.dispose();
   }
 
   @override
