@@ -133,8 +133,8 @@ class PourAnim {
         approach: 0,
         tilt: 0,
         progress: 1,
-        source: _bands(sourceBefore, sourceHidden, -layers.toDouble()),
-        target: _bands(targetBefore, targetHidden, layers.toDouble()),
+        source: _sourceBands(layers.toDouble()),
+        target: _targetBands(layers.toDouble()),
         stream: 0,
         wobble: 0,
         wobblePhase: 0,
@@ -160,8 +160,8 @@ class PourAnim {
       tilt: k * fullTilt,
       fullTilt: fullTilt,
       progress: pp,
-      source: _bands(sourceBefore, sourceHidden, -moved),
-      target: _bands(targetBefore, targetHidden, moved),
+      source: _sourceBands(moved),
+      target: _targetBands(moved),
       stream: stream,
       wobble: wobble,
       wobblePhase: sinceLand < 0 ? 0 : sinceLand * 22,
@@ -169,22 +169,37 @@ class PourAnim {
     );
   }
 
-  /// Bands of [before] with [delta] Layers of [color] added (+) or taken
-  /// (−) at the top.
-  List<FluidBand> _bands(List<int> before, Set<int> hidden, double delta) {
-    final out = fluidBands(before, hidden: hidden);
-    if (delta > 0) {
-      if (out.isNotEmpty && !out.last.hidden && out.last.color == color) {
-        out.last = FluidBand(color, out.last.layers + delta);
-      } else {
-        out.add(FluidBand(color, delta));
+  /// Source bands with [moved] Layers drained from the top. Hidden Layers
+  /// keep their smoke while they drain.
+  List<FluidBand> _sourceBands(double moved) {
+    final out = fluidBands(sourceBefore, hidden: sourceHidden);
+    var left = moved;
+    while (left > 1e-9 && out.isNotEmpty) {
+      final b = out.removeLast();
+      if (b.layers > left + 1e-9) {
+        out.add(FluidBand(b.color, b.layers - left, hidden: b.hidden));
       }
-    } else if (delta < 0 && out.isNotEmpty) {
-      final rest = out.last.layers + delta;
-      if (rest <= 1e-9) {
-        out.removeLast();
+      left -= b.layers;
+    }
+    return out;
+  }
+
+  /// Target bands with the first [moved] Layers of the moved run landed, in
+  /// the order the Game puts them (source Layer `left + i` → target Layer
+  /// `base + i`). A moved Hidden Layer stays smoke: it is revealed by its
+  /// Swirl after the Pour lands, never by the Pour.
+  List<FluidBand> _targetBands(double moved) {
+    final out = fluidBands(targetBefore, hidden: targetHidden);
+    final left = sourceBefore.length - layers;
+    for (var i = 0; i < layers && moved - i > 1e-9; i++) {
+      final amount = math.min(1.0, moved - i);
+      final c = sourceBefore[left + i];
+      if (sourceHidden.contains(left + i)) {
+        out.add(FluidBand(c, amount, hidden: true));
+      } else if (out.isNotEmpty && !out.last.hidden && out.last.color == c) {
+        out.last = FluidBand(c, out.last.layers + amount);
       } else {
-        out.last = FluidBand(out.last.color, rest);
+        out.add(FluidBand(c, amount));
       }
     }
     return out;
