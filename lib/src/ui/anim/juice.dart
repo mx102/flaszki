@@ -5,7 +5,8 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flaszki_logic/flaszki_logic.dart' show flaskCapacity;
+import 'package:flaszki_logic/flaszki_logic.dart'
+    show LayerPosition, flaskCapacity;
 
 import '../style/flask_painter.dart' show FluidBand, fluidBands;
 
@@ -235,6 +236,35 @@ class SealAnim {
   }
 }
 
+/// Swirl reveal (PRD v1.1 §4.2): the real Color grows as a circle from the
+/// "?" over the smoke, with a fading white ring.
+abstract final class RevealTiming {
+  /// After the Pour lands.
+  static const double delay = 0.05;
+  static const double duration = 0.6;
+
+  /// Between reveals in one Flask, bottom → top.
+  static const double stagger = 0.12;
+}
+
+/// Hidden Layer [slot] of Flask [flask] revealed by [pour], [index]-th of
+/// that Flask's reveals (bottom → top).
+class RevealAnim {
+  RevealAnim(this.flask, this.slot, this.pour, this.index);
+
+  final int flask, slot, index;
+  final PourAnim pour;
+
+  /// Starts just after its Pour lands (early if the Pour was cut short).
+  double get start =>
+      pour.landedAt + RevealTiming.delay + index * RevealTiming.stagger;
+  double get end => start + RevealTiming.duration;
+
+  /// 0 = still smoke, 1 = fully revealed.
+  double progressAt(double now) =>
+      _clamp01((now - start) / RevealTiming.duration);
+}
+
 /// Per-event hooks (audio #29 etc.).
 enum JuiceCueKind {
   /// Source lifts and moves toward the target ([JuiceCue.flask] = source).
@@ -262,6 +292,10 @@ enum JuiceCueKind {
 
   /// Undo restored a sealed Flask; board reflows back quickly.
   reverseReflow,
+
+  /// A Hidden Layer's swirl starts, one per revealed Layer
+  /// ([JuiceCue.fill] = its slot).
+  reveal,
 }
 
 class JuiceCue {
@@ -294,12 +328,15 @@ class Juice {
   final Set<PourAnim> _streamCued = {}, _endCued = {};
   final Map<PourAnim, int> _glugsCued = {};
   final Set<SealAnim> _sealCued = {};
+  final List<RevealAnim> _reveals = [];
+  final Set<RevealAnim> _revealCued = {};
   double? _popAt;
   double _now = 0;
 
   bool get isActive =>
       _pours.isNotEmpty ||
       _seals.isNotEmpty ||
+      _reveals.isNotEmpty ||
       (_popAt != null && _now < _popAt! + SealTiming.pop);
 
   Iterable<PourAnim> get pours => _pours;
@@ -320,6 +357,19 @@ class Juice {
     return null;
   }
 
+  RevealAnim? revealOf(int flask, int slot) {
+    for (final r in _reveals) {
+      if (r.flask == flask && r.slot == slot) return r;
+    }
+    return null;
+  }
+
+  /// Flask [flask]'s swirls at [now]: slot → progress (0 = still smoke).
+  Map<int, double> revealsOf(int flask, double now) => {
+    for (final r in _reveals)
+      if (r.flask == flask && now < r.end) r.slot: r.progressAt(now),
+  };
+
   /// Sealed Flasks still drawn in the grid (cork, fly) at [now]; the grid
   /// reflows once they are gone.
   Set<int> ghosts(double now) => {
@@ -336,7 +386,8 @@ class Juice {
   }
 
   /// A Pour just made in the Game; [sealed] = sealed Flask → Color, in
-  /// seal order.
+  /// seal order; [revealed] = Hidden Layers it revealed (`Game.lastRevealed`),
+  /// which swirl in after it lands.
   void pour({
     required int from,
     required int to,
@@ -347,10 +398,13 @@ class Juice {
     Set<int> sourceHidden = const {},
     Set<int> targetHidden = const {},
     Map<int, int> sealed = const {},
+    List<LayerPosition> revealed = const [],
     required double now,
   }) {
     finishInvolving(from, now);
     finishInvolving(to, now);
+    _endReveals(from);
+    _endReveals(to);
     final p = PourAnim(
       from: from,
       to: to,
@@ -370,6 +424,12 @@ class Juice {
     var i = 0;
     for (final MapEntry(key: f, value: c) in sealed.entries) {
       _seals.add(SealAnim(f, c, p, i++));
+    }
+    final perFlask = <int, int>{};
+    for (final (f, j) in [...revealed]..sort((a, b) => a.$2 - b.$2)) {
+      final k = perFlask[f] ?? 0;
+      perFlask[f] = k + 1;
+      _reveals.add(RevealAnim(f, j, p, k));
     }
     _cue(JuiceCueKind.pourStart, from, color);
     advance(now);
@@ -393,6 +453,8 @@ class Juice {
     _endCued.clear();
     _glugsCued.clear();
     _sealCued.clear();
+    _reveals.clear();
+    _revealCued.clear();
     _popAt = null;
     for (final f in restored) {
       _cue(JuiceCueKind.reverseReflow, f, -1);
@@ -433,6 +495,29 @@ class Juice {
         _popAt = s.end;
         _cue(JuiceCueKind.orbPop, s.flask, s.color);
       }
+    }
+    for (final r in _reveals.toList()) {
+      if (now >= r.start) _cueReveal(r);
+      if (now >= r.end) {
+        _reveals.remove(r);
+        _revealCued.remove(r);
+      }
+    }
+  }
+
+  /// The Flask's Layers change again: its swirls end at once (each still
+  /// cued once).
+  void _endReveals(int flask) {
+    for (final r in _reveals.where((r) => r.flask == flask).toList()) {
+      _cueReveal(r);
+      _reveals.remove(r);
+      _revealCued.remove(r);
+    }
+  }
+
+  void _cueReveal(RevealAnim r) {
+    if (_revealCued.add(r)) {
+      _cue(JuiceCueKind.reveal, r.flask, -1, fill: r.slot);
     }
   }
 

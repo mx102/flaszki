@@ -48,6 +48,7 @@ class LevelScreen extends StatefulWidget {
     this.onJuice,
     this.hiddenIntroSeen = false,
     this.onHiddenIntroDismissed,
+    this.smokeDrift = false,
   });
 
   final LevelSource levelSource;
@@ -82,12 +83,17 @@ class LevelScreen extends StatefulWidget {
   /// The explanation was dismissed, by OK or by the first Pour.
   final VoidCallback? onHiddenIntroDismissed;
 
+  /// Hidden Layer smoke drifts softly (PRD v1.1 §4.1) while any remain,
+  /// unless the platform asks to reduce animations. Off = still smoke and
+  /// no idle frames (tests).
+  final bool smokeDrift;
+
   @override
   State<LevelScreen> createState() => _LevelScreenState();
 }
 
 class _LevelScreenState extends State<LevelScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final LevelSequencer _seq = LevelSequencer(
     widget.levelSource,
     startLevel: widget.startLevel,
@@ -114,6 +120,11 @@ class _LevelScreenState extends State<LevelScreen>
     },
   );
   late final Ticker _ticker = createTicker(_tick);
+  final ValueNotifier<double> _smokeClock = ValueNotifier(0);
+  double _driftBase = 0;
+  late final Ticker _driftTicker = createTicker(
+    (e) => _smokeClock.value = _driftBase + e.inMicroseconds / 1e6,
+  );
   double _now = 0, _base = 0;
   Duration _reflow = reflowDuration;
   final GlobalKey _orbKey = GlobalKey(), _boardKey = GlobalKey();
@@ -143,6 +154,8 @@ class _LevelScreenState extends State<LevelScreen>
     _solvedTimer?.cancel();
     _deadEnd.dispose();
     _ticker.dispose();
+    _driftTicker.dispose();
+    _smokeClock.dispose();
     super.dispose();
   }
 
@@ -201,7 +214,7 @@ class _LevelScreenState extends State<LevelScreen>
   }
 
   /// [hidden] = `Game.hidden` before the Pour: those Layers stay smoke for
-  /// the whole Pour; any it revealed show once it ends (Swirl: #54).
+  /// the whole Pour; any it revealed swirl in just after it lands (#54).
   void _startPour(BoardState before, List<LayerPosition> hidden, Poured p) {
     final after = _play!.state;
     final source = before.flasks[p.from].layers;
@@ -220,6 +233,7 @@ class _LevelScreenState extends State<LevelScreen>
       sourceHidden: slotsOf(p.from),
       targetHidden: slotsOf(p.to),
       sealed: {for (final s in p.outcome.sealed) s: after.flasks[s].layers[0]},
+      revealed: _play!.game.lastRevealed,
       now: _now,
     );
     if (!_ticker.isActive) {
@@ -325,10 +339,26 @@ class _LevelScreenState extends State<LevelScreen>
     return handled;
   }
 
+  /// Runs the drift clock only while it shows (Hidden Layers left).
+  bool _syncDrift(BuildContext context, PlayController? play) {
+    final on =
+        widget.smokeDrift &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        (play?.game.hidden.isNotEmpty ?? false);
+    if (on && !_driftTicker.isActive) {
+      _driftBase = _smokeClock.value;
+      _driftTicker.start();
+    } else if (!on && _driftTicker.isActive) {
+      _driftTicker.stop();
+    }
+    return on;
+  }
+
   @override
   Widget build(BuildContext context) {
     _built = true;
     final play = _play;
+    final drift = _syncDrift(context, play);
     return PopScope(
       canPop: play?.selected == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -370,6 +400,7 @@ class _LevelScreenState extends State<LevelScreen>
                                   key: _boardKey,
                                   state: play.state,
                                   hidden: play.game.hidden,
+                                  smokeClock: drift ? _smokeClock : null,
                                   juice: _juice,
                                   now: _now,
                                   reflow: _reflow,

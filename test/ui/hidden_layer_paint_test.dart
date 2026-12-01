@@ -80,4 +80,134 @@ void main() {
       expect(_slot(on, 2), isNot(_slot(off, 2)));
     });
   });
+
+  group('Swirl reveal (PRD v1.1 §4.2)', () {
+    // Slot 0 revealed as Color 1 (patterned) under a blue (3) Layer.
+    const plain = [FluidBand(1, 1), FluidBand(3, 1)];
+    FlaskPainter swirl(double p, {bool patterned = false}) =>
+        FlaskPainter(plain, reveals: {0: p}, patterned: patterned);
+
+    /// RGBA at ([dx] × half tube width from the centre, middle of slot 0).
+    int at(ByteData px, double dx) {
+      final g = FlaskGeometry(_size);
+      final x = (g.centerX + dx * g.tubeWidth / 2).round();
+      final y = (g.layerTop(0) + g.layer / 2).round();
+      return px.getUint32((y * _size.width.toInt() + x) * 4);
+    }
+
+    testWidgets('not started: still smoke', (tester) async {
+      await tester.runAsync(() async {
+        final smoke = await _render(
+          const FlaskPainter([FluidBand(1, 1, hidden: true), FluidBand(3, 1)]),
+        );
+        final pending = await _render(swirl(0));
+        expect(_slot(pending, 0), _slot(smoke, 0));
+        expect(_slot(pending, 1), _slot(smoke, 1));
+      });
+    });
+
+    testWidgets('midway: the Color shows at the "?", smoke at the rim', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        final smoke = await _render(
+          const FlaskPainter([FluidBand(1, 1, hidden: true), FluidBand(3, 1)]),
+        );
+        final color = await _render(const FlaskPainter(plain));
+        final mid = await _render(swirl(0.05));
+        expect(at(mid, 0), at(color, 0));
+        expect(at(mid, 0.9), at(smoke, 0.9));
+        expect(_slot(mid, 1), _slot(color, 1), reason: 'other slots untouched');
+      });
+    });
+
+    testWidgets('the growing Color carries its pattern', (tester) async {
+      await tester.runAsync(() async {
+        /// Pixels in a box around the "?" (± a sixth of the tube).
+        List<int> core(ByteData px) {
+          final g = FlaskGeometry(_size);
+          final w = _size.width.toInt(), d = g.tubeWidth / 6;
+          final cy = g.layerTop(0) + g.layer / 2;
+          return [
+            for (var y = (cy - d).round(); y < cy + d; y++)
+              for (var x = (g.centerX - d).round(); x < g.centerX + d; x++)
+                px.getUint32((y * w + x) * 4),
+          ];
+        }
+
+        final patterned = await _render(
+          const FlaskPainter(plain, patterned: true),
+        );
+        final unpatterned = await _render(const FlaskPainter(plain));
+        expect(core(patterned), isNot(core(unpatterned)));
+        final mid = await _render(swirl(0.6, patterned: true));
+        expect(core(mid), core(patterned));
+      });
+    });
+
+    testWidgets('a slot inside a merged band swirls on its own', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        final merged = await _render(
+          const FlaskPainter([FluidBand(1, 3)], reveals: {1: 0}),
+        );
+        final apart = await _render(
+          const FlaskPainter([
+            FluidBand(1, 1),
+            FluidBand(1, 1, hidden: true),
+            FluidBand(1, 1),
+          ]),
+        );
+        for (final j in [0, 1, 2]) {
+          expect(_slot(merged, j), _slot(apart, j), reason: 'slot $j');
+        }
+      });
+    });
+
+    testWidgets('done: a plain band', (tester) async {
+      await tester.runAsync(() async {
+        final color = await _render(const FlaskPainter(plain));
+        final done = await _render(swirl(1));
+        expect(_slot(done, 0), _slot(color, 0));
+      });
+    });
+  });
+
+  group('drifting smoke (PRD v1.1 §4.1)', () {
+    FlaskPainter at(double t) => FlaskPainter(const [
+      FluidBand(0, 1, hidden: true),
+      FluidBand(3, 1),
+    ], smokeClock: ValueNotifier(t));
+
+    testWidgets('at time 0 it is the static smoke', (tester) async {
+      await tester.runAsync(() async {
+        final still = await _render(
+          const FlaskPainter([FluidBand(0, 1, hidden: true), FluidBand(3, 1)]),
+        );
+        final zero = await _render(at(0));
+        expect(_slot(zero, 0), _slot(still, 0));
+      });
+    });
+
+    testWidgets('the smoke moves with time; visible Layers do not', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        final a = await _render(at(0));
+        final b = await _render(at(1.5));
+        expect(_slot(b, 0), isNot(_slot(a, 0)));
+        expect(_slot(b, 1), _slot(a, 1));
+      });
+    });
+
+    test('repaints on its clock, without a rebuild', () {
+      final clock = ValueNotifier(0.0);
+      final p = FlaskPainter(const [], smokeClock: clock);
+      var repaints = 0;
+      p.addListener(() => repaints++);
+      clock.value = 0.1;
+      expect(repaints, 1);
+    });
+  });
 }

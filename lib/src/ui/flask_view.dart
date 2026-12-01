@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flaszki_logic/flaszki_logic.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import '../play/board_layout.dart';
@@ -26,6 +27,8 @@ class FlaskView extends StatelessWidget {
     this.wobblePhase = 0,
     this.corkDrop,
     this.hidden = const {},
+    this.reveals = const {},
+    this.smokeClock,
   });
 
   final int index;
@@ -35,6 +38,12 @@ class FlaskView extends StatelessWidget {
   /// Slots of [flask] that are Hidden Layers, drawn as smoke with "?"
   /// (PRD v1.1 §4.1). Ignored when [bands] is given (they carry their own).
   final Set<int> hidden;
+
+  /// Swirl reveals in progress (slot → 0..1), PRD v1.1 §4.2.
+  final Map<int, double> reveals;
+
+  /// Drives the smoke's drift; `null` = still.
+  final ValueListenable<double>? smokeClock;
 
   /// Goal Queue position (1-based) if this is a waiting Completed Flask.
   final int? waitingPosition;
@@ -71,6 +80,8 @@ class FlaskView extends StatelessWidget {
                 wobble: wobble,
                 wobblePhase: wobblePhase,
                 patterned: ColorblindPatterns.of(context),
+                reveals: reveals,
+                smokeClock: smokeClock,
               ),
             ),
           ),
