@@ -51,23 +51,14 @@ class SettingsSheet extends StatelessWidget {
             key: const ValueKey('settings-patterns'),
             title: Text(context.l10n.colorblindPatterns),
             value: s.colorblindPatterns,
-            onChanged: (v) => settings.value = Settings(
-              colorblindPatterns: v,
-              sound: s.sound,
-              music: s.music,
-              haptics: s.haptics,
-            ),
+            onChanged: (v) =>
+                settings.value = s.copyWith(colorblindPatterns: v),
           ),
           SwitchListTile(
             key: const ValueKey('settings-sound'),
             title: Text(context.l10n.sound),
             value: s.sound,
-            onChanged: (v) => settings.value = Settings(
-              colorblindPatterns: s.colorblindPatterns,
-              sound: v,
-              music: s.music,
-              haptics: s.haptics,
-            ),
+            onChanged: (v) => settings.value = s.copyWith(sound: v),
           ),
           ListTile(
             key: const ValueKey('settings-credits'),

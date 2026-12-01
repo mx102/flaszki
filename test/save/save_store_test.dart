@@ -115,6 +115,15 @@ void main() {
     },
   );
 
+  test('Hidden Layers intro "seen" flag: default false, persists', () {
+    expect(const Settings().hiddenIntroSeen, isFalse);
+    expect(Settings.fromJson(const {}).hiddenIntroSeen, isFalse);
+    const seen = Settings(hiddenIntroSeen: true);
+    launch().saveSettings(seen);
+    expect(launch().initial.settings.hiddenIntroSeen, isTrue);
+    expect(seen, isNot(const Settings()));
+  });
+
   test('settings round-trip', () {
     const custom = Settings(colorblindPatterns: true, sound: false);
     launch().saveSettings(custom);

@@ -52,4 +52,11 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get openSourceLicenses => 'Licencje open source';
+
+  @override
+  String get hiddenIntro =>
+      '? skrywa kolor. Odsłoni się, gdy znajdzie się na wierzchu.';
+
+  @override
+  String get ok => 'OK';
 }
