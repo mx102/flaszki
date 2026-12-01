@@ -3,7 +3,8 @@ import 'package:flaszki/src/ui/style/flask_painter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 List<FluidBand> _round(List<FluidBand> bs) => [
-  for (final b in bs) FluidBand(b.color, (b.layers * 1e6).round() / 1e6),
+  for (final b in bs)
+    FluidBand(b.color, (b.layers * 1e6).round() / 1e6, hidden: b.hidden),
 ];
 
 void main() {
@@ -97,6 +98,65 @@ void main() {
         FluidBand(0, 1, hidden: true),
         FluidBand(1, 2),
       ]);
+    });
+
+    group('a Pour moving a Hidden Layer (PRD v1.1 §4.1, §7)', () {
+      // Source [0, 1, 1?, 1] pours its run of three 1s (slot 2 hidden) into
+      // an empty target: it lands in target slot 1, still smoke.
+      final m = PourAnim(
+        from: 0,
+        to: 1,
+        color: 1,
+        layers: 3,
+        sourceBefore: const [0, 1, 1, 1],
+        targetBefore: const [],
+        sourceHidden: const {2},
+        start: 0,
+      );
+      final t = PourTiming(3);
+      PourFrame at(double moved) => m.frameAt(t.move + t.pour * moved / 3);
+
+      test('the source drains from the top, past the Hidden Layer', () {
+        expect(_round(at(0.5).source), const [
+          FluidBand(0, 1),
+          FluidBand(1, 1),
+          FluidBand(1, 1, hidden: true),
+          FluidBand(1, 0.5),
+        ]);
+        expect(_round(at(1.5).source), const [
+          FluidBand(0, 1),
+          FluidBand(1, 1),
+          FluidBand(1, 0.5, hidden: true),
+        ]);
+        expect(_round(at(2.5).source), const [
+          FluidBand(0, 1),
+          FluidBand(1, 0.5),
+        ]);
+      });
+
+      test('the moved Hidden Layer is smoke in the target, never Color', () {
+        expect(_round(at(0.5).target), const [FluidBand(1, 0.5)]);
+        expect(_round(at(1.5).target), const [
+          FluidBand(1, 1),
+          FluidBand(1, 0.5, hidden: true),
+        ]);
+        expect(_round(at(2.5).target), const [
+          FluidBand(1, 1),
+          FluidBand(1, 1, hidden: true),
+          FluidBand(1, 0.5),
+        ]);
+      });
+
+      test('landed and done: still smoke (the Swirl reveals it)', () {
+        const after = [
+          FluidBand(1, 1),
+          FluidBand(1, 1, hidden: true),
+          FluidBand(1, 1),
+        ];
+        expect(_round(m.frameAt(t.landsAt).target), after);
+        expect(m.frameAt(t.total).target, after);
+        expect(m.frameAt(t.total).source, const [FluidBand(0, 1)]);
+      });
     });
   });
 

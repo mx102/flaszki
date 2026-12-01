@@ -269,15 +269,24 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
   /// [bands] with each slot in [reveals] still swirling split out as its own
   /// hidden band (smoke under the swirl), plus band index → progress.
   (List<FluidBand>, Map<int, double>) _splitReveals(List<FluidBand> bands) {
+    if (reveals.isEmpty) return (bands, const {});
     final active = {
       for (final MapEntry(key: j, value: p) in reveals.entries)
         if (p < 1) j: p,
     };
-    if (active.isEmpty) return (bands, const {});
     final out = <FluidBand>[];
     final swirl = <int, double>{};
     var base = 0.0;
     for (final b in bands) {
+      // A whole Hidden Layer still smoke in Pour bands: its swirl runs over
+      // it; once done it is a plain band.
+      final p = reveals[base.round()];
+      if (b.hidden && p != null && _whole(base) && _whole(b.layers - 1)) {
+        if (p < 1) swirl[out.length] = p;
+        out.add(p < 1 ? b : FluidBand(b.color, 1));
+        base += 1;
+        continue;
+      }
       var from = base, rest = b.layers;
       for (final j in active.keys.toList()..sort()) {
         // Only whole slots inside a visible band split out.
@@ -293,6 +302,8 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
     }
     return (out, swirl);
   }
+
+  static bool _whole(double x) => (x - x.round()).abs() < 1e-9;
 
   /// Swirl (PRD v1.1 §4.2, prototype reveal 3) over a slot's smoke: Color
   /// [color] (with its pattern if on) in a circle growing from the "?", and
