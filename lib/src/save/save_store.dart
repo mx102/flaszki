@@ -6,7 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'crc32.dart';
 import 'key_value_store.dart';
 
-/// Player settings (PRD §4.6, §7). `music`/`haptics` reserved.
+/// Player settings (PRD §4.6, §7). `music`/`haptics` reserved;
+/// [hiddenIntroSeen] is the v1.1 first-time explanation flag (§4.4, §6).
 @immutable
 class Settings {
   const Settings({
@@ -14,6 +15,7 @@ class Settings {
     this.sound = true,
     this.music = false,
     this.haptics = false,
+    this.hiddenIntroSeen = false,
   });
 
   /// Missing fields take their defaults; a wrong type throws
@@ -30,6 +32,7 @@ class Settings {
       sound: flag('sound', d.sound),
       music: flag('music', d.music),
       haptics: flag('haptics', d.haptics),
+      hiddenIntroSeen: flag('hiddenIntroSeen', d.hiddenIntroSeen),
     );
   }
 
@@ -38,11 +41,29 @@ class Settings {
   final bool music;
   final bool haptics;
 
+  /// The Hidden Layers explanation banner was dismissed; never shown again.
+  final bool hiddenIntroSeen;
+
+  Settings copyWith({
+    bool? colorblindPatterns,
+    bool? sound,
+    bool? music,
+    bool? haptics,
+    bool? hiddenIntroSeen,
+  }) => Settings(
+    colorblindPatterns: colorblindPatterns ?? this.colorblindPatterns,
+    sound: sound ?? this.sound,
+    music: music ?? this.music,
+    haptics: haptics ?? this.haptics,
+    hiddenIntroSeen: hiddenIntroSeen ?? this.hiddenIntroSeen,
+  );
+
   Map<String, Object?> toJson() => {
     'colorblindPatterns': colorblindPatterns,
     'sound': sound,
     'music': music,
     'haptics': haptics,
+    'hiddenIntroSeen': hiddenIntroSeen,
   };
 
   @override
@@ -51,10 +72,12 @@ class Settings {
       other.colorblindPatterns == colorblindPatterns &&
       other.sound == sound &&
       other.music == music &&
-      other.haptics == haptics;
+      other.haptics == haptics &&
+      other.hiddenIntroSeen == hiddenIntroSeen;
 
   @override
-  int get hashCode => Object.hash(colorblindPatterns, sound, music, haptics);
+  int get hashCode =>
+      Object.hash(colorblindPatterns, sound, music, haptics, hiddenIntroSeen);
 }
 
 /// What the app resumes into.

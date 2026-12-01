@@ -18,6 +18,7 @@ import 'board_view.dart';
 import 'bottom_bar.dart';
 import 'dead_end_banner.dart';
 import 'goal_queue_strip.dart';
+import 'hidden_intro_banner.dart';
 import 'style/style_a.dart';
 
 /// Solved overlay auto-advance delay (PRD §4.5).
@@ -45,6 +46,8 @@ class LevelScreen extends StatefulWidget {
     this.deadEndRunner,
     this.audio,
     this.onJuice,
+    this.hiddenIntroSeen = false,
+    this.onHiddenIntroDismissed,
   });
 
   final LevelSource levelSource;
@@ -72,6 +75,13 @@ class LevelScreen extends StatefulWidget {
   /// reverse reflow) as they play; see [JuiceCueKind].
   final void Function(JuiceCue cue)? onJuice;
 
+  /// The Hidden Layers explanation was already dismissed (PRD v1.1 §4.4);
+  /// else it shows on the first Level opened with Hidden Layers.
+  final bool hiddenIntroSeen;
+
+  /// The explanation was dismissed, by OK or by the first Pour.
+  final VoidCallback? onHiddenIntroDismissed;
+
   @override
   State<LevelScreen> createState() => _LevelScreenState();
 }
@@ -93,6 +103,8 @@ class _LevelScreenState extends State<LevelScreen>
   Timer? _solvedTimer;
   bool _advancing = false;
   bool _built = false;
+  late bool _introSeen = widget.hiddenIntroSeen;
+  bool _introShowing = false;
 
   // Juice (#27): a view layer; the Game is already updated on tap.
   late final Juice _juice = Juice(
@@ -150,6 +162,7 @@ class _LevelScreenState extends State<LevelScreen>
       _solvedTimer?.cancel();
       _solvedTimer = null;
       _juice.clear();
+      _introShowing = !_introSeen && game.level.hidden.isNotEmpty;
     });
     _deadEnd.stateChanged(_play!.game.state);
     widget.onLevelStarted?.call(_levelNumber, _play!.game);
@@ -169,11 +182,21 @@ class _LevelScreenState extends State<LevelScreen>
       }
       if (effect is Poured) _startPour(before, effect);
     });
+    if (effect is Poured) _dismissIntro();
     if (effect is Poured) {
       _deadEnd.stateChanged(play.game.state, afterPour: true);
       widget.onGameChanged?.call(play.game);
       if (play.isSolved) _solved();
     }
+  }
+
+  void _dismissIntro() {
+    if (!_introShowing) return;
+    setState(() {
+      _introShowing = false;
+      _introSeen = true;
+    });
+    widget.onHiddenIntroDismissed?.call();
   }
 
   void _startPour(BoardState before, Poured p) {
@@ -378,6 +401,14 @@ class _LevelScreenState extends State<LevelScreen>
                             onUndo: _undo,
                             onRestart: _restartNow,
                           ),
+                        ),
+                      // Same slot; gone by the first Pour a Dead End needs.
+                      if (_introShowing && !_deadEnd.showing)
+                        Positioned(
+                          left: boardPadding,
+                          right: boardPadding,
+                          bottom: bottomBarHeight + boardPadding,
+                          child: HiddenIntroBanner(onOk: _dismissIntro),
                         ),
                       if (play.isSolved && !_juice.isActive)
                         Positioned.fill(child: _SolvedOverlay(onTap: _advance)),
