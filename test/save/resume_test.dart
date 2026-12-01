@@ -66,7 +66,7 @@ void main() {
     }
     await tester.tap(find.byKey(const ValueKey('undo')));
     await tester.pumpAndSettle();
-    final saved = Game.fromJson(jsonDecode(disk.data['level']!));
+    final saved = Game.fromJson(jsonDecode(disk.data['level']!)['data']);
     expect(saved.toJson(), expected.toJson());
 
     // And the restored Level plays on to Solved → Level 2 saved.
@@ -112,7 +112,7 @@ void main() {
     await tester.tapAt(const Offset(10, 300));
     await tester.pumpAndSettle();
     expect(find.text('Level 2'), findsOneWidget);
-    final saved = Game.fromJson(jsonDecode(disk.data['level']!));
+    final saved = Game.fromJson(jsonDecode(disk.data['level']!)['data']);
     expect(saved.level.toJson(), newGen(2).level.toJson());
   });
 }
