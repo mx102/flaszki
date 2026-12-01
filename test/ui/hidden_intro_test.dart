@@ -143,4 +143,62 @@ void main() {
     expect(find.byKey(const ValueKey('dead-end')), findsOneWidget);
     expect(_intro, findsNothing);
   });
+
+  testWidgets("doesn't block play: Flasks under it still take taps", (
+    tester,
+  ) async {
+    // Level 150 shape: 10 Flasks in a 4×3 grid at 360×640; the bottom row
+    // sits under the banner.
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final pours = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: LevelScreen(
+          levelSource: (n) => SynchronousFuture(
+            GeneratedLevel(
+              levelNumber: n,
+              level: Level(
+                flasks: [
+                  Flask([1, 0, 1]),
+                  Flask([0, 0, 1]),
+                  for (var i = 0; i < 8; i++) Flask([]),
+                ],
+                goalQueue: [0, 1],
+                hidden: const [(0, 0)],
+              ),
+              params: curve(n),
+              attempts: 1,
+              usedFallback: false,
+              report: const SolveReport(Solvability.solvable, 0, 0, null),
+            ),
+          ),
+          deadEndRunner: (s) => SynchronousFuture(isDeadEnd(s)),
+          onGameChanged: (g) => pours.add(g.pours.length),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final banner = tester.getRect(_intro);
+    final ok = tester.getRect(find.byKey(const ValueKey('hidden-intro-ok')));
+    Offset? under;
+    var covered = 0;
+    for (var i = 2; i < 10; i++) {
+      final o = tester.getRect(_flask(i)).intersect(banner);
+      if (o.width <= 0 || o.height <= 0) continue;
+      covered++;
+      if (!ok.contains(o.center)) under ??= o.center;
+    }
+    expect(covered, greaterThan(0), reason: 'banner covers bottom Flasks');
+    expect(under, isNotNull);
+
+    await tester.tap(_flask(0));
+    await tester.pump();
+    await tester.tapAt(under!);
+    await tester.pumpAndSettle();
+    expect(pours, [1], reason: 'the tap under the banner poured');
+  });
 }
