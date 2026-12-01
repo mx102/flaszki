@@ -131,6 +131,20 @@ void main() {
       expect(out.sfx, [Sfx.waitingCork, Sfx.seal, Sfx.queueAdvance]);
     });
 
+    test('each reveal cue plays a quiet glass shimmer, 3 variants, ±5%', () {
+      for (var i = 0; i < 60; i++) {
+        audio.cue(const JuiceCue(JuiceCueKind.reveal, 1, -1, fill: 0));
+      }
+      expect(out.sfx, List.filled(60, Sfx.reveal));
+      expect(Sfx.reveal.variants, 3);
+      expect({for (final p in out.plays) p.variant}, {0, 1, 2});
+      expect(Sfx.reveal.volume, lessThan(1), reason: 'quiet');
+      for (final p in out.plays) {
+        expect(p.volume / Sfx.reveal.volume, inInclusiveRange(0.95, 1.05));
+        expect(p.speed, inInclusiveRange(0.95, 1.05));
+      }
+    });
+
     test('other cues are silent', () {
       for (final k in [
         JuiceCueKind.pourStart,
