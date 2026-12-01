@@ -172,6 +172,7 @@ class _LevelScreenState extends State<LevelScreen>
     final play = _play;
     if (play == null) return;
     final before = play.state;
+    final hiddenBefore = play.game.hidden;
     _juice.finishInvolving(i, _now);
     final effect = play.tapFlask(i);
     widget.audio?.tap(effect);
@@ -180,7 +181,7 @@ class _LevelScreenState extends State<LevelScreen>
       if (effect is Rejected) {
         _shakes[effect.target] = (_shakes[effect.target] ?? 0) + 1;
       }
-      if (effect is Poured) _startPour(before, effect);
+      if (effect is Poured) _startPour(before, hiddenBefore, effect);
     });
     if (effect is Poured) _dismissIntro();
     if (effect is Poured) {
@@ -199,9 +200,15 @@ class _LevelScreenState extends State<LevelScreen>
     widget.onHiddenIntroDismissed?.call();
   }
 
-  void _startPour(BoardState before, Poured p) {
+  /// [hidden] = `Game.hidden` before the Pour: those Layers stay smoke for
+  /// the whole Pour; any it revealed show once it ends (Swirl: #54).
+  void _startPour(BoardState before, List<LayerPosition> hidden, Poured p) {
     final after = _play!.state;
     final source = before.flasks[p.from].layers;
+    Set<int> slotsOf(int flask) => {
+      for (final (f, j) in hidden)
+        if (f == flask) j,
+    };
     _reflow = reflowDuration;
     _juice.pour(
       from: p.from,
@@ -210,6 +217,8 @@ class _LevelScreenState extends State<LevelScreen>
       layers: p.outcome.layersMoved,
       sourceBefore: source,
       targetBefore: before.flasks[p.to].layers,
+      sourceHidden: slotsOf(p.from),
+      targetHidden: slotsOf(p.to),
       sealed: {for (final s in p.outcome.sealed) s: after.flasks[s].layers[0]},
       now: _now,
     );
@@ -360,6 +369,7 @@ class _LevelScreenState extends State<LevelScreen>
                                 builder: (context, box) => BoardView(
                                   key: _boardKey,
                                   state: play.state,
+                                  hidden: play.game.hidden,
                                   juice: _juice,
                                   now: _now,
                                   reflow: _reflow,
