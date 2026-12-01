@@ -40,9 +40,13 @@ class BoardView extends StatelessWidget {
     this.now = 0,
     this.reflow = reflowDuration,
     this.orbCenter,
+    this.hidden = const [],
   });
 
   final BoardState state;
+
+  /// Hidden Layers still hidden on [state] (`Game.hidden`), drawn as smoke.
+  final List<LayerPosition> hidden;
   final BoardMetrics metrics;
   final int? selected;
 
@@ -74,6 +78,10 @@ class BoardView extends StatelessWidget {
         box.maxHeight,
       );
       final waiting = waitingPositions(state);
+      final smoke = <int, Set<int>>{};
+      for (final (f, j) in hidden) {
+        (smoke[f] ??= {}).add(j);
+      }
       final l = metrics.layerHeight;
       final gw = metrics.glassWidth, gh = metrics.glassHeight;
       final geo = FlaskGeometry(Size(gw, gh));
@@ -174,6 +182,7 @@ class BoardView extends StatelessWidget {
           wobble: wobble,
           wobblePhase: phase,
           corkDrop: cork,
+          hidden: smoke[i] ?? const {},
         );
         if (offset != Offset.zero || scale != 1 || alpha != 1) {
           glass = Transform.translate(

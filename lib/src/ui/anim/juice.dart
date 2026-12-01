@@ -79,7 +79,9 @@ class PourFrame {
 
 /// A Pour of [layers] Layers of [color] from [from] to [to], begun at
 /// [start] (seconds). [sourceBefore]/[targetBefore] are Layer lists before
-/// the Pour; the Game is already past it.
+/// the Pour; the Game is already past it. [sourceHidden]/[targetHidden] are
+/// their Hidden Layer slots before the Pour: they stay smoke for the whole
+/// Pour (a Layer the Pour reveals is revealed after it lands, #54).
 class PourAnim {
   PourAnim({
     required this.from,
@@ -88,12 +90,15 @@ class PourAnim {
     required this.layers,
     required this.sourceBefore,
     required this.targetBefore,
+    this.sourceHidden = const {},
+    this.targetHidden = const {},
     required this.start,
     this.leavesWaiting = false,
   }) : timing = PourTiming(layers);
 
   final int from, to, color, layers;
   final List<int> sourceBefore, targetBefore;
+  final Set<int> sourceHidden, targetHidden;
 
   /// The target ends Completed but not sealed (a waiting Completed Flask).
   final bool leavesWaiting;
@@ -127,8 +132,8 @@ class PourAnim {
         approach: 0,
         tilt: 0,
         progress: 1,
-        source: _bands(sourceBefore, -layers.toDouble()),
-        target: _bands(targetBefore, layers.toDouble()),
+        source: _bands(sourceBefore, sourceHidden, -layers.toDouble()),
+        target: _bands(targetBefore, targetHidden, layers.toDouble()),
         stream: 0,
         wobble: 0,
         wobblePhase: 0,
@@ -154,8 +159,8 @@ class PourAnim {
       tilt: k * fullTilt,
       fullTilt: fullTilt,
       progress: pp,
-      source: _bands(sourceBefore, -moved),
-      target: _bands(targetBefore, moved),
+      source: _bands(sourceBefore, sourceHidden, -moved),
+      target: _bands(targetBefore, targetHidden, moved),
       stream: stream,
       wobble: wobble,
       wobblePhase: sinceLand < 0 ? 0 : sinceLand * 22,
@@ -165,10 +170,10 @@ class PourAnim {
 
   /// Bands of [before] with [delta] Layers of [color] added (+) or taken
   /// (−) at the top.
-  List<FluidBand> _bands(List<int> before, double delta) {
-    final out = fluidBands(before);
+  List<FluidBand> _bands(List<int> before, Set<int> hidden, double delta) {
+    final out = fluidBands(before, hidden: hidden);
     if (delta > 0) {
-      if (out.isNotEmpty && out.last.color == color) {
+      if (out.isNotEmpty && !out.last.hidden && out.last.color == color) {
         out.last = FluidBand(color, out.last.layers + delta);
       } else {
         out.add(FluidBand(color, delta));
@@ -339,6 +344,8 @@ class Juice {
     required int layers,
     required List<int> sourceBefore,
     required List<int> targetBefore,
+    Set<int> sourceHidden = const {},
+    Set<int> targetHidden = const {},
     Map<int, int> sealed = const {},
     required double now,
   }) {
@@ -351,6 +358,8 @@ class Juice {
       layers: layers,
       sourceBefore: sourceBefore,
       targetBefore: targetBefore,
+      sourceHidden: sourceHidden,
+      targetHidden: targetHidden,
       start: now,
       leavesWaiting:
           !sealed.containsKey(to) &&

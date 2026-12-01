@@ -69,6 +69,35 @@ void main() {
       expect(end.source, const [FluidBand(0, 1)]);
       expect(end.target, const [FluidBand(1, 2)]);
     });
+
+    test('Hidden Layers stay hidden through the whole Pour', () {
+      // Source [5, 5, 1] (slots 0, 1 hidden) onto target [0, 1] (slot 0
+      // hidden). The Swirl reveal of the new source top is #54's job.
+      final h = PourAnim(
+        from: 0,
+        to: 1,
+        color: 1,
+        layers: 1,
+        sourceBefore: const [5, 5, 1],
+        targetBefore: const [0, 1],
+        sourceHidden: const {0, 1},
+        targetHidden: const {0},
+        start: 0,
+      );
+      final t = PourTiming(1);
+      for (final at in [0.0, t.move + t.pour / 2, t.total]) {
+        final f = h.frameAt(at);
+        expect(f.source.take(2), const [
+          FluidBand(5, 1, hidden: true),
+          FluidBand(5, 1, hidden: true),
+        ], reason: 't $at');
+        expect(f.target.first, const FluidBand(0, 1, hidden: true));
+      }
+      expect(h.frameAt(t.total).target, const [
+        FluidBand(0, 1, hidden: true),
+        FluidBand(1, 2),
+      ]);
+    });
   });
 
   group('Juice timeline', () {

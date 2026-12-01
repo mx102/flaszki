@@ -25,11 +25,16 @@ class FlaskView extends StatelessWidget {
     this.wobble = 0,
     this.wobblePhase = 0,
     this.corkDrop,
+    this.hidden = const {},
   });
 
   final int index;
   final Flask flask;
   final BoardMetrics metrics;
+
+  /// Slots of [flask] that are Hidden Layers, drawn as smoke with "?"
+  /// (PRD v1.1 §4.1). Ignored when [bands] is given (they carry their own).
+  final Set<int> hidden;
 
   /// Goal Queue position (1-based) if this is a waiting Completed Flask.
   final int? waitingPosition;
@@ -61,7 +66,7 @@ class FlaskView extends StatelessWidget {
           Positioned.fill(
             child: CustomPaint(
               painter: FlaskPainter(
-                bands ?? fluidBands(flask.layers),
+                bands ?? fluidBands(flask.layers, hidden: hidden),
                 tilt: tilt,
                 wobble: wobble,
                 wobblePhase: wobblePhase,
