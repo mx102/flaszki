@@ -1,6 +1,8 @@
 /// Golden fingerprints of Levels 1–100 for the current `generatorVersion`
-/// (ADR 0002). Shared by `golden_test.dart` (VM, dart2js, dart2wasm) and
-/// `tool/golden.dart` (AOT; `--print` regenerates this table).
+/// and of Hidden Layer positions for Levels 100–200 for the current
+/// `hiddenLayerVersion` (ADR 0002). Shared by `golden_test.dart` (VM,
+/// dart2js, dart2wasm) and `tool/golden.dart` (AOT; `--print` regenerates
+/// both tables).
 library;
 
 import 'package:flaszki_logic/flaszki_logic.dart';
@@ -19,6 +21,19 @@ int levelHash(Level level) {
   }
   add(0x200 + level.goalQueue.length);
   level.goalQueue.forEach(add);
+  return h;
+}
+
+/// FNV-1a-style 32-bit fingerprint of a Level's Hidden Layer positions,
+/// platform-stable (uint32 ops via [mul32] only).
+int hiddenHash(Level level) {
+  var h = 0x811c9dc5;
+  void add(int x) => h = mul32(h ^ x, 0x01000193);
+  add(0x300 + level.hidden.length);
+  for (final (f, l) in level.hidden) {
+    add(f);
+    add(l);
+  }
   return h;
 }
 
@@ -126,4 +141,111 @@ const List<int> goldenHashes = [
   0x25678b4a,
   0xeecf65d9,
   0x0105943f,
+];
+
+const int goldenHiddenLayerVersion = 1;
+
+/// `goldenHiddenHashes[n - 100]` = `hiddenHash(generate(n).level)`.
+const List<int> goldenHiddenHashes = [
+  0xa7789c2d, // 100
+  0x6484fea7, // 101
+  0x668501cd, // 102
+  0x0c6eadd0, // 103
+  0x5a73a5c8, // 104
+  0x7e761d0b, // 105
+  0xf37d90ff, // 106
+  0x168006af, // 107
+  0xc269bc24, // 108
+  0x668501cd, // 109
+  0xcb7b1370, // 110
+  0xa7c0a4d3, // 111
+  0xa0ca5a81, // 112
+  0x3154ac94, // 113
+  0xfd14d986, // 114
+  0x188009d5, // 115
+  0xf5256869, // 116
+  0x1948992c, // 117
+  0xd21a73fc, // 118
+  0xc35a2794, // 119
+  0x92ac1767, // 120
+  0x4236fa46, // 121
+  0x92456042, // 122
+  0x70dad294, // 123
+  0xfc0120dc, // 124
+  0x3eb58c37, // 125
+  0x9ca0de95, // 126
+  0xd8d6ab24, // 127
+  0xb2a6306f, // 128
+  0x1be465ac, // 129
+  0x51887286, // 130
+  0x5e86844b, // 131
+  0x8d7b52eb, // 132
+  0x3c3abb8d, // 133
+  0x36ed63a2, // 134
+  0xbedb3e8c, // 135
+  0xf63e3db6, // 136
+  0x88fdc35c, // 137
+  0xe81690bc, // 138
+  0x50c5231d, // 139
+  0xe0bf7ba5, // 140
+  0x840dec7f, // 141
+  0xfeb20cc4, // 142
+  0x292b91dd, // 143
+  0x47a31a38, // 144
+  0x7b52e995, // 145
+  0x8aecbf95, // 146
+  0x7c1dda87, // 147
+  0x634ff2ab, // 148
+  0x1dbbdf4d, // 149
+  0x0b50007e, // 150
+  0x40f99a79, // 151
+  0xa5857e59, // 152
+  0xf3a1ca6e, // 153
+  0x0cc8da6c, // 154
+  0xd3ce6434, // 155
+  0x85b08269, // 156
+  0x7546dfa6, // 157
+  0x42613fff, // 158
+  0x0b156dbe, // 159
+  0x4dc8d40c, // 160
+  0x5f7d0656, // 161
+  0xb4ef8a96, // 162
+  0xecff6fe4, // 163
+  0xb02fc98d, // 164
+  0xb910372e, // 165
+  0xc6edcb5a, // 166
+  0x3cbcba7d, // 167
+  0xc96dc160, // 168
+  0x38e0d869, // 169
+  0xbd431f78, // 170
+  0x30e669ea, // 171
+  0xec4e5812, // 172
+  0xe89d45b1, // 173
+  0xa82aa139, // 174
+  0x712527d1, // 175
+  0x5dd73950, // 176
+  0x47ac9cba, // 177
+  0x5d294d0d, // 178
+  0x3c386f37, // 179
+  0x7eda6d3a, // 180
+  0xf811a1b2, // 181
+  0xbeb4e421, // 182
+  0x4e229f79, // 183
+  0x3607672b, // 184
+  0xebc30240, // 185
+  0x666aa73c, // 186
+  0xfcad17fc, // 187
+  0xdafcc0e6, // 188
+  0x42887aa0, // 189
+  0x7734eb90, // 190
+  0x7a95b750, // 191
+  0xa8ed3455, // 192
+  0xa5ce471e, // 193
+  0xaf01eda8, // 194
+  0xbfa2475e, // 195
+  0xb2ee08bd, // 196
+  0xf6c46226, // 197
+  0xa000e17e, // 198
+  0x6fe30265, // 199
+  0x6b25107d, // 200
 ];
