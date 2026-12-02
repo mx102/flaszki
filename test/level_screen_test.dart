@@ -206,6 +206,104 @@ void main() {
     expect(find.text('#4'), findsOneWidget);
   });
 
+  testWidgets('waiting Flask sealed in a cascade keeps its cork (#58)', (
+    tester,
+  ) async {
+    // 3 waits; Pour 1 → 0 seals 0, then the cascade seals 3.
+    final level = Level(
+      flasks: [
+        Flask([0, 0, 0]),
+        Flask([1, 0]),
+        Flask([]),
+        Flask([2, 2, 2, 2]),
+        Flask([1, 1, 1]),
+      ],
+      goalQueue: [0, 2, 1],
+    );
+    await _pumpApp(tester, source: _fixed(level));
+    double? corkOpacity() {
+      final f = find.descendant(
+        of: find.byKey(const ValueKey('cork-3')),
+        matching: find.byType(Opacity),
+      );
+      return f.evaluate().isEmpty ? null : tester.widget<Opacity>(f).opacity;
+    }
+
+    await _tapFlask(tester, 1);
+    await _tapFlask(tester, 0);
+    var frames = 0;
+    for (double? o; (o = corkOpacity()) != null; frames++) {
+      expect(o, closeTo(0.9, 1e-9), reason: 'frame $frames');
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(frames, greaterThan(10), reason: 'cork seen through the Pour');
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('badges follow the shown Goal Queue through a cascade (#58)', (
+    tester,
+  ) async {
+    // 3 waits #2, 5 waits #4; Pour 1 → 0 seals 0, then 3: 5 ends #2.
+    final level = Level(
+      flasks: [
+        Flask([0, 0, 0]),
+        Flask([1, 0]),
+        Flask([]),
+        Flask([2, 2, 2, 2]),
+        Flask([1, 1, 1]),
+        Flask([3, 3, 3, 3]),
+      ],
+      goalQueue: [0, 2, 1, 3],
+    );
+    await _pumpApp(tester, source: _fixed(level));
+    Finder badge(int f, String text) => find.descendant(
+      of: find.byKey(ValueKey('badge-$f')),
+      matching: find.text(text),
+    );
+    expect(badge(3, '#2'), findsOneWidget);
+    expect(badge(5, '#4'), findsOneWidget);
+    await _tapFlask(tester, 1);
+    await _tapFlask(tester, 0);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(badge(3, '#2'), findsOneWidget, reason: 'mid-Pour');
+    expect(badge(5, '#4'), findsOneWidget, reason: 'mid-Pour');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('badge-3')), findsNothing);
+    expect(badge(5, '#2'), findsOneWidget);
+  });
+
+  testWidgets('cork drops on a new waiting Flask only once the Pour lands '
+      '(#58)', (tester) async {
+    // Pour 4 → 3 completes 3 (Color 2) while 0 heads the queue: 3 waits.
+    final level = Level(
+      flasks: [
+        Flask([1, 1, 1, 0]),
+        Flask([0, 0, 0, 1]),
+        Flask([]),
+        Flask([2, 2, 2]),
+        Flask([1, 2]),
+      ],
+      goalQueue: [0, 2, 1],
+    );
+    await _pumpApp(tester, source: _fixed(level));
+    final cork = find.byKey(const ValueKey('cork-3'));
+    double? corkOpacity() => cork.evaluate().isEmpty
+        ? null
+        : tester
+              .widget<Opacity>(
+                find.descendant(of: cork, matching: find.byType(Opacity)),
+              )
+              .opacity;
+    await _tapFlask(tester, 4);
+    await _tapFlask(tester, 3);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(corkOpacity() ?? 0, 0, reason: 'no cork before the Pour lands');
+    expect(find.byKey(const ValueKey('badge-3')), findsNothing);
+    await tester.pumpAndSettle();
+    expect(corkOpacity(), 0.9);
+    expect(find.byKey(const ValueKey('badge-3')), findsOneWidget);
+  });
+
   testWidgets('Seal removes the Flask; Solved → tap → Level 2; auto → 3', (
     tester,
   ) async {

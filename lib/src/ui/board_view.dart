@@ -82,7 +82,20 @@ class BoardView extends StatelessWidget {
         box.maxWidth,
         box.maxHeight,
       );
-      final waiting = waitingPositions(state);
+      // Badges number the Goal Queue as the strip shows it: seals still
+      // flying hold the first entries, in seal order (#58).
+      final flying = [
+        for (final s in j?.seals ?? const <SealAnim>[])
+          if (now < s.end) s,
+      ];
+      final waiting = {
+        for (final MapEntry(key: i, value: q) in waitingPositions(
+          state,
+        ).entries)
+          i: q + flying.length,
+        for (final (q, s) in flying.indexed)
+          if (!s.dropsCork && now < s.start) s.flask: q + 1,
+      };
       final smoke = layersByFlask(hidden);
       final l = metrics.layerHeight;
       final gw = metrics.glassWidth, gh = metrics.glassHeight;
@@ -158,10 +171,12 @@ class BoardView extends StatelessWidget {
             bands = f.target;
             wobble = f.wobble;
             phase = f.wobblePhase;
+            final drop = p.waitingCorkAt(now);
+            if (drop != null && drop < 1) cork = drop;
           }
         }
         final s = j?.sealOf(i);
-        if (s != null && ghosts.contains(i)) {
+        if (s != null && ghosts.contains(i) && now >= s.start) {
           final f = s.frameAt(now);
           cork = f.cork;
           if (f.fly > 0) {
@@ -179,7 +194,7 @@ class BoardView extends StatelessWidget {
           index: i,
           flask: state.flasks[i],
           metrics: metrics,
-          waitingPosition: ghosts.contains(i) ? null : waiting[i],
+          waitingPosition: waiting[i],
           bands: bands,
           tilt: tilt,
           wobble: wobble,
