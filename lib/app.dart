@@ -111,7 +111,13 @@ class _FlaszkiAppState extends State<FlaszkiApp> {
     theme: ThemeData(
       brightness: Brightness.dark,
       fontFamily: StyleA.serif,
-      colorScheme: const ColorScheme.dark(surface: StyleA.skyBottom),
+      // primaryContainer defaults to primary, so an ON Switch's thumb
+      // (primaryContainer when hovered/focused/pressed) vanished into its
+      // track (primary) (#60). M3 baseline dark value.
+      colorScheme: const ColorScheme.dark(
+        surface: StyleA.skyBottom,
+        primaryContainer: Color(0xFF4F378B),
+      ),
     ),
     color: StyleA.skyTop,
     home: ValueListenableBuilder(
