@@ -119,6 +119,12 @@ class PourAnim {
 
   bool involves(int flask) => flask == from || flask == to;
 
+  /// [leavesWaiting]: the target's cork drop 0..1 at [now], 0 until the
+  /// Pour lands (#58); `null` otherwise.
+  double? waitingCorkAt(double now) => leavesWaiting
+      ? easeInOut(_clamp01((now - landedAt) / SealTiming.cork))
+      : null;
+
   /// When the Pour lands (or was cut short).
   double get landedAt {
     final natural = start + timing.landsAt;
@@ -250,10 +256,14 @@ class SealAnim {
   double get start => pour.landedAt + index * SealTiming.stagger;
   double get end => start + SealTiming.total;
 
+  /// Only the Pour's target gets the cork drop; a cascade seal takes a
+  /// waiting Completed Flask, already corked (#58).
+  bool get dropsCork => flask == pour.to;
+
   SealFrame frameAt(double now) {
     final t = now - start;
     return SealFrame(
-      cork: easeInOut(_clamp01(t / SealTiming.cork)),
+      cork: dropsCork ? easeInOut(_clamp01(t / SealTiming.cork)) : 1,
       fly: easeInOut(_clamp01((t - SealTiming.cork) / SealTiming.fly)),
     );
   }
