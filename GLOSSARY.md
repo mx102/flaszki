@@ -11,6 +11,10 @@ _Avoid_: hidden color, mystery layer
 
 **Pour**: a player move from a source Flask to a target Flask. Moves all contiguous same-Color top Layers of the source that fit into the target.
 
+**Undo**: a player action that reverses the last Pour, including any seal it caused. Revealed Hidden Layers stay revealed.
+
+**Restart**: a player action that returns the Level to its initial arrangement and Goal Queue: every Pour is dropped (nothing left to Undo) and every Hidden Layer is hidden again.
+
 **Level**: one puzzle instance: an initial arrangement of Flasks plus a Goal Queue. Identified by its Level Number; Level N is identical on every device running the same version of the game; an update may change it.
 
 **Level Number**: the player's progress counter; also determines the Level's content.
