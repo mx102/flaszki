@@ -14,8 +14,22 @@ Future<bool> askRestart(BuildContext context) async =>
     false;
 
 /// Dark glass card, serif italic title, Cancel / Restart (armed tint).
-class RestartPopup extends StatelessWidget {
+/// Restart takes no focus, so no key path (Tab + Enter/Space) confirms.
+class RestartPopup extends StatefulWidget {
   const RestartPopup({super.key});
+
+  @override
+  State<RestartPopup> createState() => _RestartPopupState();
+}
+
+class _RestartPopupState extends State<RestartPopup> {
+  final _confirmFocus = FocusNode(canRequestFocus: false, skipTraversal: true);
+
+  @override
+  void dispose() {
+    _confirmFocus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +70,7 @@ class RestartPopup extends StatelessWidget {
                     ),
                     TextButton(
                       key: const ValueKey('restart-confirm'),
+                      focusNode: _confirmFocus,
                       onPressed: () => close(true),
                       child: Text(
                         context.l10n.restart,

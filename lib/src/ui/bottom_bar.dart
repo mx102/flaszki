@@ -84,7 +84,7 @@ class _GlassButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
-    const tint = Color(0xFFFFFFFF);
+    const glass = Color(0xFFFFFFFF);
     return Container(
       width: 44,
       height: 44,
@@ -93,10 +93,13 @@ class _GlassButton extends StatelessWidget {
         gradient: RadialGradient(
           center: const Alignment(-0.3, -0.4),
           radius: 0.6,
-          colors: [tint.withValues(alpha: 0.25), tint.withValues(alpha: 0.06)],
+          colors: [
+            glass.withValues(alpha: 0.25),
+            glass.withValues(alpha: 0.06),
+          ],
         ),
         border: Border.all(
-          color: tint.withValues(alpha: enabled ? 0.33 : 0.15),
+          color: glass.withValues(alpha: enabled ? 0.33 : 0.15),
         ),
       ),
       child: IconButton(

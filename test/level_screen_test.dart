@@ -262,6 +262,28 @@ void main() {
     expect(_layers(2), findsOneWidget);
   });
 
+  for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
+    testWidgets('Tab then ${key.keyLabel} never confirms the Restart popup', (
+      tester,
+    ) async {
+      await _pumpApp(tester, source: _fixed(_twoColors));
+      await _pour(tester, 0, 2);
+      for (var tabs = 1; tabs <= 6; tabs++) {
+        if (_popup.evaluate().isEmpty) await _openRestart(tester);
+        for (var i = 0; i < tabs; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        }
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        expect(
+          _layers(2),
+          findsOneWidget,
+          reason: 'not restarted ($tabs Tabs)',
+        );
+      }
+    });
+  }
+
   testWidgets('waiting Completed Flask shows cork + #N badge', (tester) async {
     final level = Level(
       flasks: [

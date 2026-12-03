@@ -134,4 +134,34 @@ void main() {
     expect(g.revealed, isEmpty);
     expect(g.lastRevealed, isEmpty);
   });
+
+  test('canRestart: off at the initial state, on after a Pour or a reveal '
+      'Undo kept, off after Restart', () {
+    final g = Game(peek());
+    expect(g.canRestart, isFalse);
+    g.pour(0, 1);
+    expect(g.canRestart, isTrue);
+    g.undo();
+    expect(g.canUndo, isFalse);
+    expect(g.canRestart, isTrue, reason: 'revealed Layer stays revealed');
+    g.restart();
+    expect(g.canRestart, isFalse);
+  });
+
+  test('canRestart without Hidden Layers follows the Pour log', () {
+    final g = Game(
+      level(
+        [
+          [0, 1],
+          [1],
+          [],
+        ],
+        [0, 1],
+      ),
+    );
+    g.pour(0, 1);
+    expect(g.canRestart, isTrue);
+    g.undo();
+    expect(g.canRestart, isFalse);
+  });
 }

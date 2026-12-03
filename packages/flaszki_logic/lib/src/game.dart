@@ -84,6 +84,10 @@ class Game {
 
   bool get canUndo => _pours.isNotEmpty;
 
+  /// Not at the initial state: a Pour made or a Hidden Layer revealed
+  /// (Undo keeps revealed Layers, PRD §4.6).
+  bool get canRestart => canUndo || _revealed.isNotEmpty;
+
   final Set<LayerPosition> _revealed = {};
   List<LayerPosition> _lastRevealed = const [];
 
