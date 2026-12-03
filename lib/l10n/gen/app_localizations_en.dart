@@ -16,7 +16,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restart => 'Restart';
 
   @override
-  String get restartConfirm => 'Tap again to restart';
+  String get restartAsk => 'Restart this level?';
+
+  @override
+  String get cancel => 'Cancel';
 
   @override
   String get settings => 'Settings';

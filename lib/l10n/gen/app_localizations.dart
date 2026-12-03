@@ -110,11 +110,17 @@ abstract class AppLocalizations {
   /// **'Restart'**
   String get restart;
 
-  /// Restart tooltip while armed: a second tap within 2 s restarts.
+  /// Title of the popup the bottom bar Restart opens; its buttons are cancel and restart.
   ///
   /// In en, this message translates to:
-  /// **'Tap again to restart'**
-  String get restartConfirm;
+  /// **'Restart this level?'**
+  String get restartAsk;
+
+  /// Closes the Restart popup without restarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
 
   /// Gear button tooltip opening the Settings sheet.
   ///

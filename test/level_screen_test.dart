@@ -54,6 +54,34 @@ Level _bigLevel(int flasks) => Level(
   goalQueue: [for (var i = 0; i < flasks - 3; i++) i % 12],
 );
 
+/// Two Colors, two empty Flasks: Pour 0 → 2 is legal.
+final _twoColors = Level(
+  flasks: [
+    Flask([0, 0, 0, 1]),
+    Flask([1, 1, 1, 0]),
+    Flask([]),
+    Flask([]),
+  ],
+  goalQueue: [0, 1],
+);
+
+Finder _layers(int f) =>
+    find.byWidgetPredicate((w) => '${w.key}'.contains("'layer-$f-"));
+
+final _popup = find.byKey(const ValueKey('restart-popup'));
+
+Future<void> _pour(WidgetTester tester, int from, int to) async {
+  await _tapFlask(tester, from);
+  await _tapFlask(tester, to);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openRestart(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('restart')));
+  await tester.pumpAndSettle();
+  expect(_popup, findsOneWidget);
+}
+
 void main() {
   testWidgets('opens straight into Level 1 with Goal Queue and bar', (
     tester,
@@ -145,48 +173,93 @@ void main() {
     expect(tester.getRect(_glass(1)).top, lessThan(y1));
   });
 
-  testWidgets('Pour, Undo, two-tap Restart', (tester) async {
-    final level = Level(
-      flasks: [
-        Flask([0, 0, 0, 1]),
-        Flask([1, 1, 1, 0]),
-        Flask([]),
-        Flask([]),
-      ],
-      goalQueue: [0, 1],
-    );
-    await _pumpApp(tester, source: _fixed(level));
-    Finder layers(int f) =>
-        find.byWidgetPredicate((w) => '${w.key}'.contains("'layer-$f-"));
-    expect(layers(2), findsNothing);
-    await _tapFlask(tester, 0);
-    await _tapFlask(tester, 2);
-    await tester.pumpAndSettle();
-    expect(layers(2), findsOneWidget);
+  testWidgets('Pour, Undo, Restart via popup', (tester) async {
+    await _pumpApp(tester, source: _fixed(_twoColors));
+    expect(_layers(2), findsNothing);
+    await _pour(tester, 0, 2);
+    expect(_layers(2), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('undo')));
     await tester.pumpAndSettle();
-    expect(layers(2), findsNothing);
+    expect(_layers(2), findsNothing);
 
-    await _tapFlask(tester, 0);
-    await _tapFlask(tester, 2);
+    await _pour(tester, 0, 2);
+    await _openRestart(tester);
+    expect(find.text('Restart this level?'), findsOneWidget);
+    expect(_layers(2), findsOneWidget, reason: 'popup only asks');
+    await tester.tap(find.byKey(const ValueKey('restart-cancel')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('restart')));
-    await tester.pump();
-    expect(layers(2), findsOneWidget, reason: 'first tap only arms');
-    await tester.tap(find.byKey(const ValueKey('restart')));
-    await tester.pumpAndSettle();
-    expect(layers(2), findsNothing);
+    expect(_popup, findsNothing);
+    expect(_layers(2), findsOneWidget);
 
-    // Arm expires after ~2 s.
-    await _tapFlask(tester, 0);
-    await _tapFlask(tester, 2);
-    await tester.tap(find.byKey(const ValueKey('restart')));
-    await tester.pump(const Duration(milliseconds: 2100));
+    await _openRestart(tester);
+    await tester.tap(find.byKey(const ValueKey('restart-confirm')));
+    await tester.pumpAndSettle();
+    expect(_popup, findsNothing);
+    expect(_layers(2), findsNothing);
+  });
+
+  final dismissals = <String, Future<void> Function(WidgetTester)>{
+    'tap outside': (t) => t.tapAt(const Offset(10, 10)),
+    'Android Back': (t) => t.binding.handlePopRoute(),
+    'Esc': (t) => t.sendKeyEvent(LogicalKeyboardKey.escape),
+  };
+  for (final MapEntry(key: how, value: dismiss) in dismissals.entries) {
+    testWidgets('$how cancels the Restart popup, keeps the selection', (
+      tester,
+    ) async {
+      await _pumpApp(tester, source: _fixed(_twoColors));
+      await _pour(tester, 0, 2);
+      await _tapFlask(tester, 1);
+      await tester.pumpAndSettle();
+      final lifted = tester.getRect(_glass(1)).top;
+      await _openRestart(tester);
+      await dismiss(tester);
+      await tester.pumpAndSettle();
+      expect(_popup, findsNothing);
+      expect(_layers(2), findsOneWidget, reason: 'not restarted');
+      expect(tester.getRect(_glass(1)).top, lifted, reason: 'still selected');
+    });
+  }
+
+  testWidgets('Restart is disabled until the first Pour and after Restart', (
+    tester,
+  ) async {
+    await _pumpApp(tester, source: _fixed(_twoColors));
     await tester.tap(find.byKey(const ValueKey('restart')));
     await tester.pumpAndSettle();
-    expect(layers(2), findsOneWidget);
-    await tester.pump(const Duration(seconds: 3));
+    expect(_popup, findsNothing);
+
+    await _pour(tester, 0, 2);
+    await tester.tap(find.byKey(const ValueKey('undo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('restart')));
+    await tester.pumpAndSettle();
+    expect(_popup, findsNothing, reason: 'Undo back to start, nothing shown');
+
+    await _pour(tester, 0, 2);
+    await _openRestart(tester);
+    await tester.tap(find.byKey(const ValueKey('restart-confirm')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('restart')));
+    await tester.pumpAndSettle();
+    expect(_popup, findsNothing);
+  });
+
+  testWidgets('no key confirms the Restart popup', (tester) async {
+    await _pumpApp(tester, source: _fixed(_twoColors));
+    await _pour(tester, 0, 2);
+    await _openRestart(tester);
+    for (final k in [
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.numpadEnter,
+      LogicalKeyboardKey.space,
+    ]) {
+      await tester.sendKeyEvent(k);
+      await tester.pumpAndSettle();
+    }
+    expect(_popup, findsOneWidget);
+    expect(_layers(2), findsOneWidget);
   });
 
   testWidgets('waiting Completed Flask shows cork + #N badge', (tester) async {

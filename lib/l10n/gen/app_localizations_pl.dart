@@ -16,7 +16,10 @@ class AppLocalizationsPl extends AppLocalizations {
   String get restart => 'Od nowa';
 
   @override
-  String get restartConfirm => 'Stuknij ponownie, aby zacząć od nowa';
+  String get restartAsk => 'Zacząć od nowa?';
+
+  @override
+  String get cancel => 'Anuluj';
 
   @override
   String get settings => 'Ustawienia';

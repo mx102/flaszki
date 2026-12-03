@@ -138,8 +138,8 @@ void main() {
     out.plays.clear();
 
     await tester.tap(_key('restart'));
-    await tester.pump();
-    await tester.tap(_key('restart')); // confirm
+    await tester.pumpAndSettle();
+    await tester.tap(_key('restart-confirm'));
     await tester.pump();
     expect(_bands(tester, 0), const [
       FluidBand(0, 1, hidden: true),
@@ -147,6 +147,21 @@ void main() {
     ]);
     await tester.pumpAndSettle();
     expect(out.sfx, isEmpty);
+  });
+
+  testWidgets('Undo back to start keeps Restart: revealed Layers stay', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await _tap(tester, 'flask-0');
+    await _tap(tester, 'flask-1');
+    await tester.tap(_key('undo'));
+    await tester.pumpAndSettle();
+    expect(_bands(tester, 0), const [FluidBand(0, 1), FluidBand(1, 1)]);
+
+    await tester.tap(_key('restart'));
+    await tester.pumpAndSettle();
+    expect(_key('restart-popup'), findsOneWidget);
   });
 
   testWidgets('revealed Layers swirl in after the Pour lands, staggered '
