@@ -12,13 +12,13 @@ import '../play/dead_end_checker.dart';
 import '../play/goal_queue_view.dart';
 import '../play/level_sequencer.dart';
 import '../play/play_controller.dart';
-import '../play/restart_arm.dart';
 import 'anim/juice.dart';
 import 'board_view.dart';
 import 'bottom_bar.dart';
 import 'dead_end_banner.dart';
 import 'goal_queue_strip.dart';
 import 'hidden_intro_banner.dart';
+import 'restart_popup.dart';
 import 'style/style_a.dart';
 
 /// Solved overlay auto-advance delay (PRD §4.5).
@@ -103,9 +103,6 @@ class _LevelScreenState extends State<LevelScreen>
   int _flaskCount = 0;
 
   final Map<int, int> _shakes = {};
-  final RestartArm _arm = RestartArm();
-  final Stopwatch _clock = Stopwatch()..start();
-  Timer? _armTimer;
   Timer? _solvedTimer;
 
   /// Solved overlay goes to the app's Overlay so it covers the whole window,
@@ -154,7 +151,6 @@ class _LevelScreenState extends State<LevelScreen>
 
   @override
   void dispose() {
-    _armTimer?.cancel();
     _solvedTimer?.cancel();
     _deadEnd.dispose();
     _ticker.dispose();
@@ -174,7 +170,6 @@ class _LevelScreenState extends State<LevelScreen>
       _levelNumber = _seq.levelNumber;
       _flaskCount = game.level.flasks.length;
       _shakes.clear();
-      _arm.disarm();
       _advancing = false;
       _solvedTimer?.cancel();
       _solvedTimer = null;
@@ -298,32 +293,23 @@ class _LevelScreenState extends State<LevelScreen>
     if (play.undo()) widget.audio?.undo();
   });
 
-  void _restart() {
-    if (_play == null) return;
-    _armTimer?.cancel();
-    if (_arm.press(_clock.elapsed)) {
-      _rewind((play) => play.restart());
-    } else {
-      setState(() {});
-      // Timer disarms too, so fake-time tests and real time agree.
-      _armTimer = Timer(_arm.window, () {
-        if (mounted) setState(_arm.disarm);
-      });
-    }
+  /// Bottom bar Restart: asks first (PRD §4.6).
+  Future<void> _restart() async {
+    final play = _play;
+    if (play == null || !await askRestart(context)) return;
+    if (mounted && identical(play, _play)) _restartNow();
   }
 
   /// Banner Restart: no confirm (PRD §4.4).
   void _restartNow() => _rewind((play) => play.restart());
 
-  /// Undo / Restart: [change] moves the Game back; disarms Restart, drops
-  /// juice, rechecks Dead End, saves.
+  /// Undo / Restart: [change] moves the Game back; drops juice, rechecks
+  /// Dead End, saves.
   void _rewind(void Function(PlayController play) change) {
     final play = _play;
     if (play == null) return;
-    _armTimer?.cancel();
     final before = play.state;
     setState(() {
-      _arm.disarm();
       change(play);
       _rewound(before);
     });
@@ -433,7 +419,7 @@ class _LevelScreenState extends State<LevelScreen>
                             BottomBar(
                               levelNumber: _levelNumber,
                               canUndo: play.canUndo,
-                              restartArmed: _arm.isArmed(_clock.elapsed),
+                              canRestart: play.canRestart,
                               onUndo: _undo,
                               onRestart: _restart,
                               onSettings: widget.onOpenSettings,
