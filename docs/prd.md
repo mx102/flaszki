@@ -122,7 +122,7 @@ hiddenLayers(n) = n % 5 == 0 ? ⌈base/2⌉ : base
 - Invalid target → it shakes; selection moves to it (if not empty).
 - Input is **never** blocked by animations: they finish early or play alongside.
 - **Undo** across a seal: quick reverse reflow (sealed Flask reappears in its cell, Goal Queue steps back) + Undo swish. No reverse fly-in.
-- **Back / Esc**: closes the Settings sheet, else deselects a selected Flask; otherwise Android Back leaves the app (system default) and Esc does nothing.
+- **Back / Esc**: closes the Restart popup, else the Settings sheet, else deselects a selected Flask; otherwise Android Back leaves the app (system default) and Esc does nothing.
 
 ### 4.3 Goal Queue
 
@@ -146,7 +146,7 @@ hiddenLayers(n) = n % 5 == 0 ? ⌈base/2⌉ : base
 ### 4.6 Bottom bar and Settings
 
 - Bottom bar: **Undo**, **Restart**, "Level N" label (serif italic), **gear**.
-- **Restart** needs a second tap: first tap arms the button (~2 s, visibly), second tap restarts. No modal.
+- **Restart** asks first ([#61](https://github.com/mx102/flaszki/issues/61); replaces the v1 two-tap arm, which was too easy to tap through): a modal popup "Restart this level?" with **Cancel** and **Restart** (Restart in the armed tint), in the app's look (dark glass, serif italic title, like the Settings sheet). Tap outside, Back or Esc = Cancel; no key confirms. Disabled while the Game is at its initial state (no Pours, no revealed Hidden Layers). The Dead End banner's Restart stays unconfirmed (§4.4).
 - Gear opens a Settings sheet:
   - Colorblind patterns (default off)
   - Sound (default on)
