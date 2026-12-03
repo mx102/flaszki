@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'package:flaszki_logic/flaszki_logic.dart';
 import 'package:flutter/foundation.dart';
 
+import 'crc32.dart';
 import 'key_value_store.dart';
 
-/// Player settings (PRD §4.6, §7). `music`/`haptics` reserved.
+/// Player settings (PRD §4.6, §7). `music`/`haptics` reserved;
+/// [hiddenIntroSeen] is the v1.1 first-time explanation flag (§4.4, §6).
 @immutable
 class Settings {
   const Settings({
@@ -13,6 +15,7 @@ class Settings {
     this.sound = true,
     this.music = false,
     this.haptics = false,
+    this.hiddenIntroSeen = false,
   });
 
   /// Missing fields take their defaults; a wrong type throws
@@ -29,6 +32,7 @@ class Settings {
       sound: flag('sound', d.sound),
       music: flag('music', d.music),
       haptics: flag('haptics', d.haptics),
+      hiddenIntroSeen: flag('hiddenIntroSeen', d.hiddenIntroSeen),
     );
   }
 
@@ -37,11 +41,29 @@ class Settings {
   final bool music;
   final bool haptics;
 
+  /// The Hidden Layers explanation banner was dismissed; never shown again.
+  final bool hiddenIntroSeen;
+
+  Settings copyWith({
+    bool? colorblindPatterns,
+    bool? sound,
+    bool? music,
+    bool? haptics,
+    bool? hiddenIntroSeen,
+  }) => Settings(
+    colorblindPatterns: colorblindPatterns ?? this.colorblindPatterns,
+    sound: sound ?? this.sound,
+    music: music ?? this.music,
+    haptics: haptics ?? this.haptics,
+    hiddenIntroSeen: hiddenIntroSeen ?? this.hiddenIntroSeen,
+  );
+
   Map<String, Object?> toJson() => {
     'colorblindPatterns': colorblindPatterns,
     'sound': sound,
     'music': music,
     'haptics': haptics,
+    'hiddenIntroSeen': hiddenIntroSeen,
   };
 
   @override
@@ -50,10 +72,12 @@ class Settings {
       other.colorblindPatterns == colorblindPatterns &&
       other.sound == sound &&
       other.music == music &&
-      other.haptics == haptics;
+      other.haptics == haptics &&
+      other.hiddenIntroSeen == hiddenIntroSeen;
 
   @override
-  int get hashCode => Object.hash(colorblindPatterns, sound, music, haptics);
+  int get hashCode =>
+      Object.hash(colorblindPatterns, sound, music, haptics, hiddenIntroSeen);
 }
 
 /// What the app resumes into.
@@ -76,15 +100,33 @@ const levelKey = 'level';
 const settingsKey = 'settings';
 
 /// Current `schemaVersion` per key.
-const schemaVersions = {progressKey: 1, levelKey: 1, settingsKey: 1};
+const schemaVersions = {progressKey: 2, levelKey: 2, settingsKey: 2};
 
-/// One forward step: JSON at schemaVersion v → v+1 (fields only; the
-/// `schemaVersion` field itself is ignored after migrating).
+/// From this `schemaVersion` on, a key is stored as
+/// `{"schemaVersion":v,"checksum":"<8 hex>","data":{…}}` (ADR 0005 v1.1);
+/// before it, the fields sat flat beside `schemaVersion`, with no checksum.
+const checksummedSince = 2;
+
+/// One forward step: fields at schemaVersion v → v+1 (the envelope —
+/// `schemaVersion`, `checksum`, `data` — is handled by [SaveStore]).
 typedef Migration = Map<String, Object?> Function(Map<String, Object?> json);
+
+/// A step whose fields keep their shape (only the envelope changes).
+Map<String, Object?> _fieldsUnchanged(Map<String, Object?> fields) => fields;
 
 /// Per key, `{v: step v→v+1}`. Bump [schemaVersions] and add a step here
 /// whenever a key's shape changes; migrations run one version at a time.
-const Map<String, Map<int, Migration>> saveMigrations = {};
+/// v1→v2 only moves the fields into `data` (the envelope does that).
+const Map<String, Map<int, Migration>> saveMigrations = {
+  progressKey: {1: _fieldsUnchanged},
+  levelKey: {1: _fieldsUnchanged},
+  settingsKey: {1: _fieldsUnchanged},
+};
+
+/// CRC-32 over `"<key>|<schemaVersion>|<jsonEncode(data)>"`: detects
+/// corruption and discourages casual edits; not a security measure.
+String _checksum(String key, int schemaVersion, Map<String, Object?> data) =>
+    crc32Hex('$key|$schemaVersion|${jsonEncode(data)}');
 
 /// Local save (ADR 0005, PRD §7): three JSON keys, each with its own
 /// `schemaVersion`; each falls back on its own (logged only) when missing,
@@ -123,10 +165,17 @@ class SaveStore {
     _kv.remove(levelKey);
   }
 
-  void _write(String key, Map<String, Object?> value) => _kv.setString(
-    key,
-    jsonEncode({'schemaVersion': schemaVersions[key], ...value}),
-  );
+  void _write(String key, Map<String, Object?> data) {
+    final v = schemaVersions[key]!;
+    _kv.setString(
+      key,
+      jsonEncode({
+        'schemaVersion': v,
+        'checksum': _checksum(key, v, data),
+        'data': data,
+      }),
+    );
+  }
 
   /// Current settings (as loaded, then as last saved).
   Settings get settings => _settings ?? initial.settings;
@@ -139,19 +188,21 @@ class SaveStore {
   }
 
   SaveData _load() {
-    var n =
-        _read(progressKey, (j) {
-          final n = j['levelNumber'];
-          if (n is! int || n < 1) throw const FormatException('levelNumber');
-          return n;
-        }) ??
-        1;
-    var game = _read(levelKey, (j) {
-      if (j['levelNumber'] != n) {
-        throw FormatException('levelNumber ${j['levelNumber']} ≠ progress $n');
-      }
-      return Game.fromJson(j);
-    });
+    int levelNumber(Map<String, Object?> j) {
+      final n = j['levelNumber'];
+      if (n is! int || n < 1) throw const FormatException('levelNumber');
+      return n;
+    }
+
+    final progress = _read(progressKey, levelNumber);
+    // Bad/missing `progress` but `level` passes → its Level Number.
+    final level = _read(levelKey, (j) => (levelNumber(j), Game.fromJson(j)));
+    var n = progress ?? level?.$1 ?? 1;
+    var game = level?.$2;
+    if (level != null && level.$1 != n) {
+      _log('save: discarding `$levelKey` (levelNumber ${level.$1} ≠ $n)');
+      game = null;
+    }
     if (game != null && game.state.isSolved) {
       n++; // killed between the last Pour and the Solved write
       game = null;
@@ -161,8 +212,9 @@ class SaveStore {
     return SaveData(levelNumber: n, game: game, settings: settings);
   }
 
-  /// Reads [key], migrating it forward to the current `schemaVersion`.
-  /// `null` if missing; logs and returns `null` if corrupt or newer.
+  /// Reads [key], checking its checksum (v2+) and migrating it forward to
+  /// the current `schemaVersion`. `null` if missing; logs and returns
+  /// `null` if corrupt (incl. checksum mismatch) or newer.
   T? _read<T>(String key, T Function(Map<String, Object?>) parse) {
     final raw = _kv.getString(key);
     if (raw == null) return null;
@@ -173,6 +225,16 @@ class SaveStore {
       final current = schemaVersions[key]!;
       if (stored is! int || stored > current) {
         throw FormatException('schemaVersion $stored (app knows $current)');
+      }
+      if (stored >= checksummedSince) {
+        final data = json['data'];
+        if (data is! Map<String, Object?>) throw const FormatException('data');
+        if (json['checksum'] != _checksum(key, stored, data)) {
+          throw const FormatException('checksum mismatch');
+        }
+        json = data;
+      } else {
+        json = {...json}..remove('schemaVersion');
       }
       for (var v = stored; v < current; v++) {
         final step = migrations[key]?[v];

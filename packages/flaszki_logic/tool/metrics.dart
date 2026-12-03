@@ -1,16 +1,21 @@
 /// Dev metrics for Levels 1–N (default 500; ADR 0004). Not run in CI.
 ///
-///     dart run tool/metrics.dart [maxLevel] [--levels]
+///     dart run tool/metrics.dart [maxLevel] [--levels] [--guessing [--k=16]]
 ///     dart compile exe tool/metrics.dart -o build/metrics && build/metrics
 ///
 /// Re-verifies every Level by replaying the solver's solution through `Game`
 /// (queue-order rules) and exits 1 if any Level fails. Reports per-config
 /// difficulty metrics (B − C, nodes, solution length) and wall time.
+///
+/// `--guessing` (opt-in, PRD v1.1 §3.4) then reports Forced Guesses along
+/// the solver's solution for Levels ≥ 100 (see `guessing.dart`).
 library;
 
 import 'dart:io';
 
 import 'package:flaszki_logic/flaszki_logic.dart';
+
+import 'guessing.dart';
 
 class _Row {
   _Row(this.n, this.g, this.ms);
@@ -117,4 +122,70 @@ void main(List<String> args) {
     exit(1);
   }
   print('all ${rows.length} Levels solvable in queue order');
+  if (args.contains('--guessing')) {
+    final k = int.parse(
+      args
+          .firstWhere((a) => a.startsWith('--k='), orElse: () => '--k=16')
+          .substring(4),
+    );
+    _guessing([for (final r in rows) (r.n, r.g)], k, perLevel);
+  }
+}
+
+void _guessing(List<(int, GeneratedLevel)> levels, int k, bool perLevel) {
+  final sw = Stopwatch()..start();
+  final rows = [
+    for (final (n, g) in levels)
+      if (n >= 100) (n, measureLevel(n, g.level, g.report.solution!, k: k)),
+  ];
+  sw.stop();
+  print('');
+  if (rows.isEmpty) {
+    print('--guessing: no Levels ≥ 100');
+    return;
+  }
+  String pct(double x) => '${(x * 100).toStringAsFixed(1)}%';
+  if (perLevel) {
+    print('| N | hidden | Forced Guesses | path states | share |');
+    print('|---|---|---|---|---|');
+    for (final (n, m) in rows) {
+      print(
+        '| $n | ${hiddenLayers(n)} | ${m.forcedGuesses} | ${m.pathStates} | '
+        '${pct(m.share)} |',
+      );
+    }
+    print('');
+  }
+  print(
+    'Forced Guesses, Levels ${rows.first.$1}–${rows.last.$1}, '
+    'K = $k, nodeCap $defaultNodeCap',
+  );
+  print('| hidden | Levels | Forced Guesses avg/max | share | cap hits |');
+  print('|---|---|---|---|---|');
+  final byHidden = <int, List<LevelGuessing>>{};
+  for (final (n, m) in rows) {
+    byHidden.putIfAbsent(hiddenLayers(n), () => []).add(m);
+  }
+  final keys = byHidden.keys.toList()..sort();
+  for (final h in keys) {
+    final ms = byHidden[h]!;
+    int sum(int Function(LevelGuessing) f) => ms.fold(0, (a, m) => a + f(m));
+    final fg = sum((m) => m.forcedGuesses);
+    print(
+      '| $h | ${ms.length} | ${_f(fg / ms.length)}/'
+      '${ms.map((m) => m.forcedGuesses).reduce((a, b) => a > b ? a : b)} | '
+      '${pct(fg / sum((m) => m.pathStates))} | ${sum((m) => m.capHits)} |',
+    );
+  }
+  print('');
+  print('worst 10 by share:');
+  final worst = [...rows]..sort((a, b) => b.$2.share.compareTo(a.$2.share));
+  for (final (n, m) in worst.take(10)) {
+    print(
+      '  Level $n (${curve(n)}, ${hiddenLayers(n)} hidden): '
+      '${m.forcedGuesses}/${m.pathStates} = ${pct(m.share)}',
+    );
+  }
+  print('');
+  print('guessing wall time ${_f(sw.elapsedMilliseconds / 1000)} s');
 }

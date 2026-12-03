@@ -34,6 +34,15 @@ abstract final class StyleA {
   static const glassOutline = Color(0xBFD2EBFF); // rgba(210,235,255,.75)
   static const orbOutline = Color(0xB3DCF0FF); // rgba(220,240,255,.7)
 
+  // Hidden Layer smoke (PRD v1.1 §4.1): colourless, never a palette Color.
+  static const smoke = [
+    Color(0xFF141A24),
+    Color(0xFF3A4352),
+    Color(0xFF0E131B),
+  ];
+  static const smokePuff = Color(0x29C8D7EB); // rgba(200,215,235,.16)
+  static const smokeSeam = Color(0x59000000); // rgba(0,0,0,.35)
+
   // Cork + badge.
   static const cork = Color(0xFFB88555);
   static const corkPores = Color(0x593C1E0A);

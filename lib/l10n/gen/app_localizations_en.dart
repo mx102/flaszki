@@ -16,7 +16,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restart => 'Restart';
 
   @override
-  String get restartConfirm => 'Tap again to restart';
+  String get restartAsk => 'Restart this level?';
+
+  @override
+  String get cancel => 'Cancel';
 
   @override
   String get settings => 'Settings';
@@ -52,4 +55,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get openSourceLicenses => 'Open-source licenses';
+
+  @override
+  String get hiddenIntro =>
+      '? hides a Color. It shows once it reaches the top.';
+
+  @override
+  String get ok => 'OK';
 }

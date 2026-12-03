@@ -29,7 +29,11 @@ enum Sfx {
   solved,
 
   /// Undo: soft reverse swish.
-  undo(volume: 0.7);
+  undo(volume: 0.7),
+
+  /// Hidden Layer revealed (PRD v1.1 §5): quiet soft glass shimmer, one per
+  /// revealed Layer.
+  reveal(variants: 3, volume: 0.5);
 
   const Sfx({this.variants = 1, this.volume = 1});
 
@@ -99,6 +103,8 @@ class GameAudio {
         _play(Sfx.seal);
       case JuiceCueKind.orbPop:
         _play(Sfx.queueAdvance);
+      case JuiceCueKind.reveal:
+        _play(Sfx.reveal);
       case JuiceCueKind.pourStart ||
           JuiceCueKind.streamStart ||
           JuiceCueKind.pourEnd ||

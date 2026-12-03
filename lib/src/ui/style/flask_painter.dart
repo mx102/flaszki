@@ -1,38 +1,50 @@
 import 'dart:math' as math;
 
 import 'package:flaszki_logic/flaszki_logic.dart' show flaskCapacity;
+import 'package:flutter/foundation.dart' show ValueListenable, mapEquals;
 import 'package:flutter/widgets.dart';
 
 import '../../play/board_layout.dart' show neckRatio;
 import '../color_fill.dart';
 import '../color_pattern.dart';
+import 'layer_paint.dart';
 import 'style_a.dart';
 
 /// One fluid band: [layers] (may be fractional, for pour animation #27)
-/// of Color [color]. Bottom → top in a Flask.
+/// of Color [color]. Bottom → top in a Flask. A [hidden] band is one Hidden
+/// Layer, drawn as smoke with "?" (PRD v1.1 §4.1); its [color] is never
+/// painted.
 @immutable
 class FluidBand {
-  const FluidBand(this.color, this.layers);
+  const FluidBand(this.color, this.layers, {this.hidden = false});
 
   final int color;
   final double layers;
+  final bool hidden;
 
   @override
   bool operator ==(Object other) =>
-      other is FluidBand && other.color == color && other.layers == layers;
+      other is FluidBand &&
+      other.color == color &&
+      other.layers == layers &&
+      other.hidden == hidden;
 
   @override
-  int get hashCode => Object.hash(color, layers);
+  int get hashCode => Object.hash(color, layers, hidden);
 
   @override
-  String toString() => 'FluidBand($color × $layers)';
+  String toString() => 'FluidBand($color × $layers${hidden ? ' ?' : ''})';
 }
 
 /// Layers bottom → top as bands; same-Color neighbours merge (PRD §5).
-List<FluidBand> fluidBands(List<int> layers) {
+/// Layers in [hidden] are Hidden Layers: each is its own band, never merged
+/// with a neighbour (PRD v1.1 §4.1).
+List<FluidBand> fluidBands(List<int> layers, {Set<int> hidden = const {}}) {
   final out = <FluidBand>[];
-  for (final c in layers) {
-    if (out.isNotEmpty && out.last.color == c) {
+  for (final (j, c) in layers.indexed) {
+    if (hidden.contains(j)) {
+      out.add(FluidBand(c, 1, hidden: true));
+    } else if (out.isNotEmpty && !out.last.hidden && out.last.color == c) {
       out.last = FluidBand(c, out.last.layers + 1);
     } else {
       out.add(FluidBand(c, 1));
@@ -91,9 +103,20 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
     this.patterned = false,
     this.wobble = 0,
     this.wobblePhase = 0,
-  });
+    this.reveals = const {},
+    this.smokeClock,
+  }) : super(repaint: smokeClock);
+
+  /// Seconds driving the smoke's soft drift (PRD v1.1 §4.1); repaints on
+  /// change without a rebuild. `null` = still smoke (as at time 0).
+  final ValueListenable<double>? smokeClock;
 
   final List<FluidBand> bands;
+
+  /// Swirl reveals (PRD v1.1 §4.2): Layer → progress. At 0 the Layer is
+  /// still smoke; then its real Color grows as a circle from the "?" with a
+  /// fading white ring; at 1 it is a plain band.
+  final Map<int, double> reveals;
 
   /// Top-surface wave amplitude (Layers) and phase; pour landing (#27).
   final double wobble, wobblePhase;
@@ -136,14 +159,39 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
     final thick = g.layer * math.max(ct, 0.4);
     var y = low + h; // first band overdraws into the round bottom
     var surface = low;
-    final shown = [
+    final (shown, swirl) = _splitReveals([
       for (final b in bands)
         if (b.layers > 0) b,
-    ];
+    ]);
+    final tile = (g.layer * 0.3).clamp(5.0, 10.0);
     for (final (i, b) in shown.indexed) {
       final top = surface - thick * b.layers;
-      final col = StyleA.color(b.color);
       final last = i == shown.length - 1;
+      if (b.hidden) {
+        final box = (width: w, top: top, bottom: surface, fillBottom: y);
+        paintSmoke(canvas, box, seed: i, drift: smokeClock?.value ?? 0);
+        final p = swirl[i];
+        if (p != null && p > 0) {
+          paintSwirl(
+            canvas,
+            box,
+            color: b.color,
+            progress: p,
+            patterned: patterned,
+            tile: tile,
+          );
+        }
+        if (i > 0) {
+          // Thin seam: a Hidden Layer never merges with its neighbour.
+          canvas.drawRect(
+            Rect.fromLTRB(-h, y - 0.75, h, y + 0.75),
+            Paint()..color = StyleA.smokeSeam,
+          );
+        }
+        y = surface = top;
+        continue;
+      }
+      final col = StyleA.color(b.color);
       final amp = last ? wobble * g.layer : 0.0;
       final body = Path()
         ..moveTo(-h, y + 1)
@@ -158,25 +206,14 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
         ..lineTo(h, top)
         ..lineTo(h, y + 1)
         ..close();
-      canvas.drawPath(
-        body,
-        Paint()
-          ..shader = LinearGradient(
-            colors: [
-              StyleA.shade(col, -0.35),
-              StyleA.shade(col, 0.12),
-              StyleA.shade(col, -0.45),
-            ],
-            stops: const [0, 0.45, 1],
-          ).createShader(Rect.fromLTRB(-w / 2, top, w / 2, y)),
-      );
+      canvas.drawPath(body, bandFill(col, w, top, y));
       if (patterned) {
         paintPattern(
           canvas,
           Rect.fromLTRB(-w / 2, top, w / 2, y + 1),
           b.color,
           col,
-          tile: (g.layer * 0.3).clamp(5.0, 10.0),
+          tile: tile,
         );
       }
       if (last && amp <= 0.1) {
@@ -218,6 +255,45 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
     canvas.restore();
   }
 
+  /// [bands] with each Layer in [reveals] still swirling split out as its
+  /// own hidden band (smoke under the swirl), plus band index → progress.
+  (List<FluidBand>, Map<int, double>) _splitReveals(List<FluidBand> bands) {
+    if (reveals.isEmpty) return (bands, const {});
+    final active = {
+      for (final MapEntry(key: j, value: p) in reveals.entries)
+        if (p < 1) j: p,
+    };
+    final out = <FluidBand>[];
+    final swirl = <int, double>{};
+    var base = 0.0;
+    for (final b in bands) {
+      // A whole Hidden Layer still smoke in Pour bands: its swirl runs over
+      // it; once done it is a plain band.
+      final p = reveals[base.round()];
+      if (b.hidden && p != null && _whole(base) && _whole(b.layers - 1)) {
+        if (p < 1) swirl[out.length] = p;
+        out.add(p < 1 ? b : FluidBand(b.color, 1));
+        base += 1;
+        continue;
+      }
+      var from = base, rest = b.layers;
+      for (final j in active.keys.toList()..sort()) {
+        // Only whole Layers inside a visible band split out.
+        if (b.hidden || j < from || j + 1 > base + b.layers + 1e-9) continue;
+        if (j > from) out.add(FluidBand(b.color, j - from));
+        swirl[out.length] = active[j]!;
+        out.add(FluidBand(b.color, 1, hidden: true));
+        rest -= j + 1 - from;
+        from = j + 1.0;
+      }
+      if (rest > 1e-9) out.add(FluidBand(b.color, rest, hidden: b.hidden));
+      base += b.layers;
+    }
+    return (out, swirl);
+  }
+
+  static bool _whole(double x) => (x - x.round()).abs() < 1e-9;
+
   @override
   bool shouldRepaint(FlaskPainter old) =>
       old.tilt != tilt ||
@@ -226,6 +302,8 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
       old.patterned != patterned ||
       old.wobble != wobble ||
       old.wobblePhase != wobblePhase ||
+      !mapEquals(old.reveals, reveals) ||
+      old.smokeClock != smokeClock ||
       !_sameBands(old.bands, bands);
 
   static bool _sameBands(List<FluidBand> a, List<FluidBand> b) {

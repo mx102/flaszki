@@ -14,7 +14,7 @@ Progress is local-only (no accounts, no cloud sync, no level select). The app sa
   - `level` {levelNumber, snapshot, pours}, discarded if its levelNumber doesn't match `progress`
   - `settings` {colorblind patterns, sound, music, haptics}
 - **When written**: after every Pour, Undo and Restart, and on Solved (Level Number++, `level` cleared). The app doesn't rely on pause or close events. The pre-generated Level N+1 is not saved; it is regenerated on launch.
-- **Missing or corrupt**: missing means a new player (Level 1, default settings). Each key falls back on its own and the failure is only logged, never a crash or a modal: bad `level` → start Level N fresh; bad `settings` → defaults; bad `progress` → Level 1. A `schemaVersion` newer than the app knows (after a downgrade) counts as corrupt. Migrations run forward-only, one version at a time.
+- **Missing or corrupt**: missing means a new player (Level 1, default settings). Each key falls back on its own and the failure is only logged, never a crash or a modal: bad `level` → start Level N fresh; bad `settings` → defaults; bad `progress` → Level 1 (v1.1: the Level Number of `level` if that passes, see amendment). A `schemaVersion` newer than the app knows (after a downgrade) counts as corrupt. Migrations run forward-only, one version at a time.
 - **Web**: the browser may wipe localStorage (e.g. Safari after 7 days without a visit). This is accepted silently, since web is a secondary target (ADR 0001).
 
 ## Considered Options
@@ -26,3 +26,11 @@ Progress is local-only (no accounts, no cloud sync, no level select). The app sa
 
 - "Level N is identical on every device" holds only between devices running the same `generatorVersion`.
 - Color ids in a snapshot must stay stable across versions. A palette change must keep the 12 ids or migrate the `level` key.
+
+## Amendment (v1.1): Hidden Layers and checksums
+
+- **Revealed set**: `level` also stores `revealed`, the Hidden Layers already revealed. It is kept outside the Undo replay, because Undo never hides a Layer again. On load, the app adds the reveals the replay produces. An entry that isn't a Hidden Layer of the snapshot makes `level` corrupt.
+- **Checksum**: every key is stored as `{schemaVersion, checksum, data}`. The checksum is a CRC-32 over `key|schemaVersion|data`. It catches corruption and discourages casual editing. It is not a security measure: the code is public (ADR 0003), so an HMAC key could not stay secret. A mismatch counts as corrupt. If `progress` is corrupt (or missing) but `level` passes, the Level Number comes from `level.levelNumber`; otherwise Level 1. The CRC is over the UTF-8 bytes of `"<key>|<schemaVersion>|<jsonEncode(data)>"`, written as 8 lowercase hex digits.
+- **schemaVersion 2** for all three keys. The v1→v2 migration only wraps the fields in `data`; v1 is accepted without a checksum. After a downgrade, v1.0 treats v2 as corrupt, so it never quietly shows Hidden Layers' Colors.
+- `settings` gains `hiddenIntroSeen`, the first-time Hidden Layers explanation flag (set on dismiss).
+- A save made in v1.0 that is mid-Level at Level 100 or above finishes from its snapshot with no Hidden Layers, as the update rule above already says.

@@ -1,6 +1,7 @@
 import 'package:flaszki/app.dart';
 import 'package:flaszki/src/l10n.dart';
 import 'package:flaszki/src/ui/dead_end_banner.dart';
+import 'package:flaszki/src/ui/style/style_a.dart';
 import 'package:flaszki_logic/flaszki_logic.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +14,8 @@ const _copy = {
     'next': 'NEXT',
     'undo': 'Undo',
     'restart': 'Restart',
-    'armed': 'Tap again to restart',
+    'restartAsk': 'Restart this level?',
+    'cancel': 'Cancel',
     'settings': 'Settings',
     'patterns': 'Colorblind patterns',
     'sound': 'Sound',
@@ -29,7 +31,8 @@ const _copy = {
     'next': 'NASTĘPNY',
     'undo': 'Cofnij',
     'restart': 'Od nowa',
-    'armed': 'Stuknij ponownie, aby zacząć od nowa',
+    'restartAsk': 'Zacząć od nowa?',
+    'cancel': 'Anuluj',
     'settings': 'Ustawienia',
     'patterns': 'Wzory dla daltonistów',
     'sound': 'Dźwięk',
@@ -74,16 +77,25 @@ void main() {
         expect(find.byTooltip(t['restart']!), findsOneWidget);
         expect(find.byTooltip(t['settings']!), findsOneWidget);
 
-        await tester.tap(find.byKey(const ValueKey('restart')));
-        await tester.pump();
-        expect(find.byTooltip(t['armed']!), findsOneWidget);
-        await tester.pump(const Duration(seconds: 3));
-
-        for (final p in generate(1).report.solution!) {
+        final solution = generate(1).report.solution!;
+        for (final (i, p) in solution.indexed) {
           await tester.tap(find.byKey(ValueKey('flask-${p.from}')));
           await tester.pump();
           await tester.tap(find.byKey(ValueKey('flask-${p.to}')));
           await tester.pump();
+          if (i > 0) continue;
+          // Restart popup, after the first Pour enables Restart.
+          await _tap(tester, find.byKey(const ValueKey('restart')));
+          expect(find.text(t['restartAsk']!), findsOneWidget);
+          expect(find.text(t['cancel']!), findsOneWidget);
+          final restart = tester.widget<Text>(
+            find.descendant(
+              of: find.byKey(const ValueKey('restart-confirm')),
+              matching: find.text(t['restart']!),
+            ),
+          );
+          expect(restart.style?.color, StyleA.armed);
+          await _tap(tester, find.text(t['cancel']!));
         }
         await tester.pumpAndSettle();
         expect(find.text(t['solved']!), findsOneWidget);

@@ -13,6 +13,16 @@ import 'solver.dart';
 /// version.
 const int generatorVersion = 1;
 
+/// Version of the hidden pass and `hiddenLayers` (ADR 0002 amendment). Part
+/// of the hidden pass's seed; bump on any change that alters which Layers of
+/// Level N are hidden. Changes only Levels ≥ 100; never bumps
+/// [generatorVersion].
+const int hiddenLayerVersion = 1;
+
+/// First seed word of the hidden pass ("HIDE"), so its stream never matches
+/// a deal stream `[generatorVersion, N, attempt]`.
+const int hiddenTag = 0x48494445;
+
 /// Attempts per params set before the fallback (ADR 0002).
 const int maxAttempts = 10;
 
@@ -72,7 +82,11 @@ GeneratedLevel generate(int n, {LevelVerifier verify = _defaultVerify}) {
     if (report.result != Solvability.solvable) continue;
     return GeneratedLevel(
       levelNumber: n,
-      level: level,
+      level: Level(
+        flasks: level.flasks,
+        goalQueue: level.goalQueue,
+        hidden: _hide(level, n),
+      ),
       params: params,
       attempts: attempt + 1,
       usedFallback: isFallback,
@@ -80,6 +94,46 @@ GeneratedLevel generate(int n, {LevelVerifier verify = _defaultVerify}) {
     );
   }
   throw StateError('Level $n: no solvable deal (generator v$generatorVersion)');
+}
+
+/// Hidden pass (PRD v1.1 §3.2): picks `hiddenLayers(n)` non-top Layers of
+/// full Flasks with its own stream `[hiddenTag, hiddenLayerVersion, n]`,
+/// after the deal is accepted. Colour-blind: looks only at positions.
+/// Per-Flask counts differ by at most 1 (which Flasks get the extra is
+/// random); positions within a Flask are uniform among its non-top Layers.
+/// Never re-verifies; a count that can't fit is a bug ([StateError]).
+List<LayerPosition> _hide(Level level, int n) {
+  final count = hiddenLayers(n);
+  if (count == 0) return const [];
+  final full = [
+    for (var f = 0; f < level.flasks.length; f++)
+      if (level.flasks[f].isFull) f,
+  ];
+  const slots = flaskCapacity - 1; // non-top Layers of a full Flask
+  final each = count ~/ full.length;
+  final extra = count % full.length;
+  if (each + (extra > 0 ? 1 : 0) > slots) {
+    throw StateError('Level $n: $count Hidden Layers do not fit');
+  }
+  final rng = Prng.seed([hiddenTag, hiddenLayerVersion, n]);
+  // Shuffled Flask order: the first `extra` get one more.
+  final order = [...full];
+  rng.shuffle(order);
+  final perFlask = List.filled(level.flasks.length, 0);
+  for (var i = 0; i < order.length; i++) {
+    perFlask[order[i]] = each + (i < extra ? 1 : 0);
+  }
+  // Then, Flask by Flask in index order, a uniform subset of its slots.
+  final hidden = <LayerPosition>[];
+  for (final f in full) {
+    if (perFlask[f] == 0) continue;
+    final layers = List.generate(slots, (i) => i);
+    rng.shuffle(layers);
+    for (final l in layers.take(perFlask[f])) {
+      hidden.add((f, l));
+    }
+  }
+  return hidden;
 }
 
 /// Deals [p]: Fisher–Yates over all Layers into full Flasks (then the empty
