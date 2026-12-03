@@ -116,7 +116,7 @@ abstract class AppLocalizations {
   /// **'Restart this level?'**
   String get restartAsk;
 
-  /// Closes the Restart popup without restarting.
+  /// Generic Cancel button: dismisses a popup without acting.
   ///
   /// In en, this message translates to:
   /// **'Cancel'**

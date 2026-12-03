@@ -66,10 +66,7 @@ class PlayController {
   BoardState get state => game.state;
   bool get isSolved => game.state.isSolved;
   bool get canUndo => game.canUndo;
-
-  /// Not at the initial state: a Pour made or a Hidden Layer revealed
-  /// (Undo keeps revealed Layers, PRD §4.6).
-  bool get canRestart => game.canUndo || game.revealed.isNotEmpty;
+  bool get canRestart => game.canRestart;
 
   TapEffect tapFlask(int i) {
     if (isSolved || !state.isOnBoard(i)) return const Ignored();

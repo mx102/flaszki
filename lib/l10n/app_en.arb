@@ -7,7 +7,7 @@
   "restartAsk": "Restart this level?",
   "@restartAsk": {"description": "Title of the popup the bottom bar Restart opens; its buttons are cancel and restart."},
   "cancel": "Cancel",
-  "@cancel": {"description": "Closes the Restart popup without restarting."},
+  "@cancel": {"description": "Generic Cancel button: dismisses a popup without acting."},
   "settings": "Settings",
   "@settings": {"description": "Gear button tooltip opening the Settings sheet."},
   "levelLabel": "Level {number}",

@@ -1,6 +1,7 @@
 import 'package:flaszki/app.dart';
 import 'package:flaszki/src/l10n.dart';
 import 'package:flaszki/src/ui/dead_end_banner.dart';
+import 'package:flaszki/src/ui/style/style_a.dart';
 import 'package:flaszki_logic/flaszki_logic.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,7 +94,7 @@ void main() {
               matching: find.text(t['restart']!),
             ),
           );
-          expect(restart.style?.color, const Color(0xFFFFB74D)); // armed
+          expect(restart.style?.color, StyleA.armed);
           await _tap(tester, find.text(t['cancel']!));
         }
         await tester.pumpAndSettle();
