@@ -1,1 +1,3 @@
-Pierwsze wydanie.
+Nowość: ukryte warstwy. Niektóre warstwy są na początku ukryte pod dymem ze znakiem "?" i odsłaniają się, gdy znajdą się na wierzchu albo gdy je przelejesz.
+Restart pyta teraz o potwierdzenie.
+Poprawki wizualne.
