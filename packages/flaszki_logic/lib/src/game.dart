@@ -24,13 +24,27 @@ class Pour {
 class Game {
   Game(this.level) : _state = BoardState.initial(level);
 
-  /// Restores from [toJson] output by replaying the Pour log. Throws
-  /// [FormatException] on bad shape, bad snapshot or an illegal Pour.
+  /// Restores from [toJson] output by replaying the Pour log; revealed =
+  /// stored `revealed` ∪ what the replay reveals. Throws [FormatException]
+  /// on bad shape, bad snapshot, an illegal Pour or a `revealed` entry not
+  /// in `Level.hidden`.
   factory Game.fromJson(Object? json) {
     if (json is! Map) throw const FormatException('Game: not a map');
     final pours = json['pours'];
     if (pours is! List) throw const FormatException('Game: missing pours');
+    final revealed = json['revealed'] ?? const [];
+    if (revealed is! List) throw const FormatException('Game: bad revealed');
     final g = Game(Level.fromJson(json['snapshot']));
+    for (final r in revealed) {
+      final pos = switch (r) {
+        [final int f, final int l] => (f, l),
+        _ => null,
+      };
+      if (pos == null || !g.level.hidden.contains(pos)) {
+        throw FormatException('Game: bad revealed $r');
+      }
+      g._revealed.add(pos);
+    }
     for (final p in pours) {
       if (p is! List || p.length != 2 || p[0] is! int || p[1] is! int) {
         throw FormatException('Game: bad Pour $p');
@@ -39,15 +53,22 @@ class Game {
         throw FormatException('Game: illegal Pour $p');
       }
     }
+    g._lastRevealed = const [];
     return g;
   }
 
-  /// `{snapshot: Level.toJson(), pours: [[from, to], ...]}`.
+  /// `{snapshot: Level.toJson(), pours: [[from, to], ...],
+  /// revealed?: [[flask, layer], ...]}`; `revealed` only when non-empty, so
+  /// the payload of Levels 1–99 is unchanged (ADR 0005).
   Map<String, Object?> toJson() => {
     'snapshot': level.toJson(),
     'pours': [
       for (final p in _pours) [p.from, p.to],
     ],
+    if (_revealed.isNotEmpty)
+      'revealed': [
+        for (final (f, l) in revealed) [f, l],
+      ],
   };
 
   /// Initial snapshot (Flasks + Goal Queue).
@@ -63,25 +84,77 @@ class Game {
 
   bool get canUndo => _pours.isNotEmpty;
 
+  /// Not at the initial state: a Pour made or a Hidden Layer revealed
+  /// (Undo keeps revealed Layers, PRD §4.6).
+  bool get canRestart => canUndo || _revealed.isNotEmpty;
+
+  final Set<LayerPosition> _revealed = {};
+  List<LayerPosition> _lastRevealed = const [];
+
+  /// Hidden Layers still hidden, sorted. A Hidden Layer never moves before
+  /// it is revealed, so these are also its positions on the current board.
+  List<LayerPosition> get hidden =>
+      List.unmodifiable(level.hidden.where((p) => !_revealed.contains(p)));
+
+  /// Revealed Hidden Layers as positions in the initial snapshot, sorted;
+  /// always a subset of `level.hidden` (PRD v1.1 §6).
+  List<LayerPosition> get revealed =>
+      List.unmodifiable(level.hidden.where(_revealed.contains));
+
+  /// Layers revealed by the last [pour], as positions on the current board
+  /// ([state]), bottom → top. Empty after [undo], [restart] or a Pour that
+  /// revealed nothing.
+  List<LayerPosition> get lastRevealed => _lastRevealed;
+
   /// Applies and logs a Pour; returns null (nothing logged) if illegal.
   PourOutcome? pour(int from, int to) {
     if (!_state.canPour(from, to)) return null;
     final r = _state.pour(from, to);
     _pours.add(Pour(from, to));
+    final now = <LayerPosition>[];
+    // Unrevealed Layers never moved, so their current and snapshot
+    // positions agree; [shown] is where a revealed one sits after the Pour.
+    void reveal(LayerPosition at, [LayerPosition? shown]) {
+      if (level.hidden.contains(at) && _revealed.add(at)) now.add(shown ?? at);
+    }
+
+    // Moved in the Pour: the run keeps its order, Layer `left + i` of the
+    // source lands in Layer `base + i` of the target.
+    final left = r.state.flasks[from].layers.length;
+    final base = _state.flasks[to].layers.length;
+    for (var i = 0; i < r.layersMoved; i++) {
+      reveal((from, left + i), (to, base + i));
+    }
+    // Became the top Layer.
+    reveal((from, left - 1));
+    // Target became a Completed Flask: all its Layers show (the source only
+    // loses Layers, so it can't become Completed).
+    if (r.state.flasks[to].isCompleted) {
+      for (var i = 0; i < base; i++) {
+        reveal((to, i));
+      }
+    }
+    now.sort(compareLayerPositions);
+    _lastRevealed = List.unmodifiable(now);
     _state = r.state;
     return r;
   }
 
-  /// Drops the last Pour and replays the log (reverts its seals).
+  /// Drops the last Pour and replays the log (reverts its seals). Revealed
+  /// Layers stay revealed.
   void undo() {
     if (_pours.isEmpty) return;
     _pours.removeLast();
     _state = _replay(level, _pours);
+    _lastRevealed = const [];
   }
 
-  /// Back to the initial state; clears the log (and so Undo history).
+  /// Back to the initial state; clears the log (and so Undo history) and
+  /// hides every Hidden Layer again.
   void restart() {
     _pours.clear();
+    _revealed.clear();
+    _lastRevealed = const [];
     _state = BoardState.initial(level);
   }
 

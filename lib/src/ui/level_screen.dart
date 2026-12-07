@@ -12,12 +12,13 @@ import '../play/dead_end_checker.dart';
 import '../play/goal_queue_view.dart';
 import '../play/level_sequencer.dart';
 import '../play/play_controller.dart';
-import '../play/restart_arm.dart';
 import 'anim/juice.dart';
 import 'board_view.dart';
 import 'bottom_bar.dart';
 import 'dead_end_banner.dart';
 import 'goal_queue_strip.dart';
+import 'hidden_intro_banner.dart';
+import 'restart_popup.dart';
 import 'style/style_a.dart';
 
 /// Solved overlay auto-advance delay (PRD §4.5).
@@ -45,6 +46,9 @@ class LevelScreen extends StatefulWidget {
     this.deadEndRunner,
     this.audio,
     this.onJuice,
+    this.hiddenIntroSeen = false,
+    this.onHiddenIntroDismissed,
+    this.smokeDrift = false,
   });
 
   final LevelSource levelSource;
@@ -72,12 +76,24 @@ class LevelScreen extends StatefulWidget {
   /// reverse reflow) as they play; see [JuiceCueKind].
   final void Function(JuiceCue cue)? onJuice;
 
+  /// The Hidden Layers explanation was already dismissed (PRD v1.1 §4.4);
+  /// else it shows on the first Level opened with Hidden Layers.
+  final bool hiddenIntroSeen;
+
+  /// The explanation was dismissed, by OK or by the first Pour.
+  final VoidCallback? onHiddenIntroDismissed;
+
+  /// Hidden Layer smoke drifts softly (PRD v1.1 §4.1) while any remain,
+  /// unless the platform asks to reduce animations. Off = still smoke and
+  /// no idle frames (tests).
+  final bool smokeDrift;
+
   @override
   State<LevelScreen> createState() => _LevelScreenState();
 }
 
 class _LevelScreenState extends State<LevelScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final LevelSequencer _seq = LevelSequencer(
     widget.levelSource,
     startLevel: widget.startLevel,
@@ -87,12 +103,15 @@ class _LevelScreenState extends State<LevelScreen>
   int _flaskCount = 0;
 
   final Map<int, int> _shakes = {};
-  final RestartArm _arm = RestartArm();
-  final Stopwatch _clock = Stopwatch()..start();
-  Timer? _armTimer;
   Timer? _solvedTimer;
+
+  /// Solved overlay goes to the app's Overlay so it covers the whole window,
+  /// not just the portrait column and SafeArea (#59).
+  final _solvedPortal = OverlayPortalController()..show();
   bool _advancing = false;
   bool _built = false;
+  late bool _introSeen = widget.hiddenIntroSeen;
+  bool _introShowing = false;
 
   // Juice (#27): a view layer; the Game is already updated on tap.
   late final Juice _juice = Juice(
@@ -102,6 +121,11 @@ class _LevelScreenState extends State<LevelScreen>
     },
   );
   late final Ticker _ticker = createTicker(_tick);
+  final ValueNotifier<double> _smokeClock = ValueNotifier(0);
+  double _driftBase = 0;
+  late final Ticker _driftTicker = createTicker(
+    (e) => _smokeClock.value = _driftBase + e.inMicroseconds / 1e6,
+  );
   double _now = 0, _base = 0;
   Duration _reflow = reflowDuration;
   final GlobalKey _orbKey = GlobalKey(), _boardKey = GlobalKey();
@@ -127,10 +151,11 @@ class _LevelScreenState extends State<LevelScreen>
 
   @override
   void dispose() {
-    _armTimer?.cancel();
     _solvedTimer?.cancel();
     _deadEnd.dispose();
     _ticker.dispose();
+    _driftTicker.dispose();
+    _smokeClock.dispose();
     super.dispose();
   }
 
@@ -145,11 +170,11 @@ class _LevelScreenState extends State<LevelScreen>
       _levelNumber = _seq.levelNumber;
       _flaskCount = game.level.flasks.length;
       _shakes.clear();
-      _arm.disarm();
       _advancing = false;
       _solvedTimer?.cancel();
       _solvedTimer = null;
       _juice.clear();
+      _introShowing = !_introSeen && game.level.hidden.isNotEmpty;
     });
     _deadEnd.stateChanged(_play!.game.state);
     widget.onLevelStarted?.call(_levelNumber, _play!.game);
@@ -158,7 +183,6 @@ class _LevelScreenState extends State<LevelScreen>
   void _tapFlask(int i) {
     final play = _play;
     if (play == null) return;
-    final before = play.state;
     _juice.finishInvolving(i, _now);
     final effect = play.tapFlask(i);
     widget.audio?.tap(effect);
@@ -167,8 +191,9 @@ class _LevelScreenState extends State<LevelScreen>
       if (effect is Rejected) {
         _shakes[effect.target] = (_shakes[effect.target] ?? 0) + 1;
       }
-      if (effect is Poured) _startPour(before, effect);
+      if (effect is Poured) _startPour(effect);
     });
+    if (effect is Poured) _dismissIntro();
     if (effect is Poured) {
       _deadEnd.stateChanged(play.game.state, afterPour: true);
       widget.onGameChanged?.call(play.game);
@@ -176,18 +201,32 @@ class _LevelScreenState extends State<LevelScreen>
     }
   }
 
-  void _startPour(BoardState before, Poured p) {
-    final after = _play!.state;
-    final source = before.flasks[p.from].layers;
+  void _dismissIntro() {
+    if (!_introShowing) return;
+    setState(() {
+      _introShowing = false;
+      _introSeen = true;
+    });
+    widget.onHiddenIntroDismissed?.call();
+  }
+
+  /// Hidden Layers before the Pour stay smoke for the whole Pour; any it
+  /// revealed swirl in just after it lands (#54).
+  void _startPour(Poured p) {
+    FlaskLayers was(int f) => FlaskLayers(
+      p.before.flasks[f].layers,
+      hidden: p.hiddenBefore[f] ?? const {},
+    );
     _reflow = reflowDuration;
     _juice.pour(
       from: p.from,
       to: p.to,
-      color: source.last,
+      color: p.color,
       layers: p.outcome.layersMoved,
-      sourceBefore: source,
-      targetBefore: before.flasks[p.to].layers,
-      sealed: {for (final s in p.outcome.sealed) s: after.flasks[s].layers[0]},
+      source: was(p.from),
+      target: was(p.to),
+      sealed: p.sealed,
+      revealed: _play!.game.lastRevealed,
       now: _now,
     );
     if (!_ticker.isActive) {
@@ -254,32 +293,23 @@ class _LevelScreenState extends State<LevelScreen>
     if (play.undo()) widget.audio?.undo();
   });
 
-  void _restart() {
-    if (_play == null) return;
-    _armTimer?.cancel();
-    if (_arm.press(_clock.elapsed)) {
-      _rewind((play) => play.restart());
-    } else {
-      setState(() {});
-      // Timer disarms too, so fake-time tests and real time agree.
-      _armTimer = Timer(_arm.window, () {
-        if (mounted) setState(_arm.disarm);
-      });
-    }
+  /// Bottom bar Restart: asks first (PRD §4.6).
+  Future<void> _restart() async {
+    final play = _play;
+    if (play == null || !await askRestart(context)) return;
+    if (mounted && identical(play, _play)) _restartNow();
   }
 
   /// Banner Restart: no confirm (PRD §4.4).
   void _restartNow() => _rewind((play) => play.restart());
 
-  /// Undo / Restart: [change] moves the Game back; disarms Restart, drops
-  /// juice, rechecks Dead End, saves.
+  /// Undo / Restart: [change] moves the Game back; drops juice, rechecks
+  /// Dead End, saves.
   void _rewind(void Function(PlayController play) change) {
     final play = _play;
     if (play == null) return;
-    _armTimer?.cancel();
     final before = play.state;
     setState(() {
-      _arm.disarm();
       change(play);
       _rewound(before);
     });
@@ -293,10 +323,26 @@ class _LevelScreenState extends State<LevelScreen>
     return handled;
   }
 
+  /// Runs the drift clock only while it shows (Hidden Layers left).
+  bool _syncDrift(BuildContext context, PlayController? play) {
+    final on =
+        widget.smokeDrift &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        (play?.game.hidden.isNotEmpty ?? false);
+    if (on && !_driftTicker.isActive) {
+      _driftBase = _smokeClock.value;
+      _driftTicker.start();
+    } else if (!on && _driftTicker.isActive) {
+      _driftTicker.stop();
+    }
+    return on;
+  }
+
   @override
   Widget build(BuildContext context) {
     _built = true;
     final play = _play;
+    final drift = _syncDrift(context, play);
     return PopScope(
       canPop: play?.selected == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -311,78 +357,99 @@ class _LevelScreenState extends State<LevelScreen>
           }
           return KeyEventResult.ignored;
         },
-        child: Material(
-          type: MaterialType.transparency,
-          child: SafeArea(
-            child: play == null
-                ? const SizedBox.expand()
-                : Stack(
-                    children: [
-                      Column(
-                        children: [
-                          GoalQueueStrip(
-                            // Seals still flying count as not yet taken.
-                            queue: GoalQueueView.of([
-                              for (final s in _juice.seals)
-                                if (_now < s.end) s.color,
-                              ...play.state.goalQueue,
-                            ]),
-                            nextOrbKey: _orbKey,
-                            pop: _juice.orbPop(_now),
-                          ),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.all(boardPadding),
-                              child: LayoutBuilder(
-                                builder: (context, box) => BoardView(
-                                  key: _boardKey,
-                                  state: play.state,
-                                  juice: _juice,
-                                  now: _now,
-                                  reflow: _reflow,
-                                  orbCenter: _orbInBoard,
-                                  metrics: fitBoard(
-                                    _flaskCount,
-                                    box.maxWidth,
-                                    box.maxHeight,
+        child: OverlayPortal(
+          controller: _solvedPortal,
+          overlayChildBuilder: (context) =>
+              play != null && play.isSolved && !_juice.isActive
+              ? Positioned.fill(
+                  // Same text style as the screen; Overlay has none (#59).
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: _SolvedOverlay(onTap: _advance),
+                  ),
+                )
+              : const SizedBox.shrink(),
+          child: Material(
+            type: MaterialType.transparency,
+            child: SafeArea(
+              child: play == null
+                  ? const SizedBox.expand()
+                  : Stack(
+                      children: [
+                        Column(
+                          children: [
+                            GoalQueueStrip(
+                              // Seals still flying count as not yet taken.
+                              queue: GoalQueueView.of([
+                                for (final s in _juice.seals)
+                                  if (_now < s.end) s.color,
+                                ...play.state.goalQueue,
+                              ]),
+                              nextOrbKey: _orbKey,
+                              pop: _juice.orbPop(_now),
+                            ),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.all(boardPadding),
+                                child: LayoutBuilder(
+                                  builder: (context, box) => BoardView(
+                                    key: _boardKey,
+                                    state: play.state,
+                                    hidden: play.game.hidden,
+                                    smokeClock: drift ? _smokeClock : null,
+                                    juice: _juice,
+                                    now: _now,
+                                    reflow: _reflow,
+                                    orbCenter: _orbInBoard,
+                                    metrics: fitBoard(
+                                      _flaskCount,
+                                      box.maxWidth,
+                                      box.maxHeight,
+                                    ),
+                                    selected: play.selected,
+                                    shakes: _shakes,
+                                    onTapFlask: _tapFlask,
+                                    onTapEmpty: () {
+                                      if (play.tapEmpty()) setState(() {});
+                                    },
                                   ),
-                                  selected: play.selected,
-                                  shakes: _shakes,
-                                  onTapFlask: _tapFlask,
-                                  onTapEmpty: () {
-                                    if (play.tapEmpty()) setState(() {});
-                                  },
                                 ),
                               ),
                             ),
-                          ),
-                          BottomBar(
-                            levelNumber: _levelNumber,
-                            canUndo: play.canUndo,
-                            restartArmed: _arm.isArmed(_clock.elapsed),
-                            onUndo: _undo,
-                            onRestart: _restart,
-                            onSettings: widget.onOpenSettings,
-                          ),
-                        ],
-                      ),
-                      // Shown once the Pour/seal animation ends (§4.4).
-                      if (_deadEnd.showing &&
-                          !play.isSolved &&
-                          !_juice.isActive)
-                        Positioned(
-                          left: boardPadding,
-                          right: boardPadding,
-                          bottom: bottomBarHeight + boardPadding,
-                          child: DeadEndBanner(
-                            onUndo: _undo,
-                            onRestart: _restartNow,
-                          ),
+                            BottomBar(
+                              levelNumber: _levelNumber,
+                              canUndo: play.canUndo,
+                              canRestart: play.canRestart,
+                              onUndo: _undo,
+                              onRestart: _restart,
+                              onSettings: widget.onOpenSettings,
+                            ),
+                          ],
                         ),
-                      if (play.isSolved && !_juice.isActive)
-                        Positioned.fill(child: _SolvedOverlay(onTap: _advance)),
-                    ],
-                  ),
+                        // Shown once the Pour/seal animation ends (§4.4).
+                        if (_deadEnd.showing &&
+                            !play.isSolved &&
+                            !_juice.isActive)
+                          Positioned(
+                            left: boardPadding,
+                            right: boardPadding,
+                            bottom: bottomBarHeight + boardPadding,
+                            child: DeadEndBanner(
+                              onUndo: _undo,
+                              onRestart: _restartNow,
+                            ),
+                          ),
+                        // Same slot; gone by the first Pour a Dead End needs.
+                        if (_introShowing && !_deadEnd.showing)
+                          Positioned(
+                            left: boardPadding,
+                            right: boardPadding,
+                            bottom: bottomBarHeight + boardPadding,
+                            child: HiddenIntroBanner(onOk: _dismissIntro),
+                          ),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),

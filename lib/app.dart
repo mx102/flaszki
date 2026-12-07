@@ -27,6 +27,7 @@ class FlaszkiApp extends StatefulWidget {
     this.version,
     this.openUrl = launchUrl,
     this.audioOut,
+    this.smokeDrift = false,
   });
 
   final LevelSource levelSource;
@@ -45,6 +46,10 @@ class FlaszkiApp extends StatefulWidget {
 
   /// Sound output (#29); `null` = silent.
   final AudioOut? audioOut;
+
+  /// Hidden Layer smoke drifts (PRD v1.1 §4.1); off in tests so they
+  /// settle.
+  final bool smokeDrift;
 
   @override
   State<FlaszkiApp> createState() => _FlaszkiAppState();
@@ -106,7 +111,13 @@ class _FlaszkiAppState extends State<FlaszkiApp> {
     theme: ThemeData(
       brightness: Brightness.dark,
       fontFamily: StyleA.serif,
-      colorScheme: const ColorScheme.dark(surface: StyleA.skyBottom),
+      // primaryContainer defaults to primary, so an ON Switch's thumb
+      // (primaryContainer when hovered/focused/pressed) vanished into its
+      // track (primary) (#60). M3 baseline dark value.
+      colorScheme: const ColorScheme.dark(
+        surface: StyleA.skyBottom,
+        primaryContainer: Color(0xFF4F378B),
+      ),
     ),
     color: StyleA.skyTop,
     home: ValueListenableBuilder(
@@ -131,6 +142,10 @@ class _FlaszkiAppState extends State<FlaszkiApp> {
                 onSolved: widget.save?.solved,
                 onOpenSettings: _openSettings,
                 audio: _audio,
+                smokeDrift: widget.smokeDrift,
+                hiddenIntroSeen: _settings.value.hiddenIntroSeen,
+                onHiddenIntroDismissed: () => _settings.value = _settings.value
+                    .copyWith(hiddenIntroSeen: true),
               ),
             ),
           ),

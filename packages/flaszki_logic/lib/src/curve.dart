@@ -69,3 +69,18 @@ LevelParams curve(int n) {
   if (breather) return _lateBreather;
   return _endless[(n - 41) % 6];
 }
+
+/// Largest Hidden Layer count per Level (from Level 210).
+const int maxHiddenLayers = 12;
+
+/// Number of Hidden Layers in Level [n] (PRD v1.1 §3.1, ADR 0002 amendment):
+/// 0 below Level 100, then +1 every 10 Levels up to [maxHiddenLayers];
+/// Breathers (`n % 5 == 0`) get half, rounded up. Depends only on [n], not
+/// on [curve]. Part of the versioned hidden pass: any change bumps
+/// `hiddenLayerVersion`, not `generatorVersion`.
+int hiddenLayers(int n) {
+  if (n < 100) return 0;
+  final steps = 1 + (n - 100) ~/ 10;
+  final base = steps < maxHiddenLayers ? steps : maxHiddenLayers;
+  return n % 5 == 0 ? (base + 1) ~/ 2 : base;
+}

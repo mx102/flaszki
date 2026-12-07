@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flaszki_logic/flaszki_logic.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import '../play/board_layout.dart';
@@ -40,9 +41,17 @@ class BoardView extends StatelessWidget {
     this.now = 0,
     this.reflow = reflowDuration,
     this.orbCenter,
+    this.hidden = const [],
+    this.smokeClock,
   });
 
   final BoardState state;
+
+  /// Hidden Layers still hidden on [state] (`Game.hidden`), drawn as smoke.
+  final List<LayerPosition> hidden;
+
+  /// Drives the drift of the smoke (PRD v1.1 §4.1); `null` = still.
+  final ValueListenable<double>? smokeClock;
   final BoardMetrics metrics;
   final int? selected;
 
@@ -73,7 +82,21 @@ class BoardView extends StatelessWidget {
         box.maxWidth,
         box.maxHeight,
       );
-      final waiting = waitingPositions(state);
+      // Badges number the Goal Queue as the strip shows it: seals still
+      // flying hold the first entries, in seal order (#58).
+      final flying = [
+        for (final s in j?.seals ?? const <SealAnim>[])
+          if (now < s.end) s,
+      ];
+      final waiting = {
+        for (final MapEntry(key: i, value: q) in waitingPositions(
+          state,
+        ).entries)
+          i: q + flying.length,
+        for (final (q, s) in flying.indexed)
+          if (!s.dropsCork && now < s.start) s.flask: q + 1,
+      };
+      final smoke = layersByFlask(hidden);
       final l = metrics.layerHeight;
       final gw = metrics.glassWidth, gh = metrics.glassHeight;
       final geo = FlaskGeometry(Size(gw, gh));
@@ -148,10 +171,12 @@ class BoardView extends StatelessWidget {
             bands = f.target;
             wobble = f.wobble;
             phase = f.wobblePhase;
+            final drop = p.waitingCorkAt(now);
+            if (drop != null && drop < 1) cork = drop;
           }
         }
         final s = j?.sealOf(i);
-        if (s != null && ghosts.contains(i)) {
+        if (s != null && ghosts.contains(i) && now >= s.start) {
           final f = s.frameAt(now);
           cork = f.cork;
           if (f.fly > 0) {
@@ -164,16 +189,22 @@ class BoardView extends StatelessWidget {
             front.add(i);
           }
         }
+        final swirls = j?.revealsOf(i, now) ?? const <int, double>{};
         Widget glass = FlaskView(
           index: i,
           flask: state.flasks[i],
           metrics: metrics,
-          waitingPosition: ghosts.contains(i) ? null : waiting[i],
+          waitingPosition: waiting[i],
           bands: bands,
           tilt: tilt,
           wobble: wobble,
           wobblePhase: phase,
           corkDrop: cork,
+          hidden: smoke[i] ?? const {},
+          reveals: swirls,
+          smokeClock: smoke.containsKey(i) || swirls.isNotEmpty
+              ? smokeClock
+              : null,
         );
         if (offset != Offset.zero || scale != 1 || alpha != 1) {
           glass = Transform.translate(

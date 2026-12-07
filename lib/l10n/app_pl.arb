@@ -2,7 +2,8 @@
   "@@locale": "pl",
   "undo": "Cofnij",
   "restart": "Od nowa",
-  "restartConfirm": "Stuknij ponownie, aby zacząć od nowa",
+  "restartAsk": "Zacząć od nowa?",
+  "cancel": "Anuluj",
   "settings": "Ustawienia",
   "levelLabel": "Poziom {number}",
   "solved": "Rozwiązane",
@@ -13,5 +14,7 @@
   "creditsAndLicenses": "Autorzy i licencje",
   "privacy": "Prywatność",
   "version": "Wersja",
-  "openSourceLicenses": "Licencje open source"
+  "openSourceLicenses": "Licencje open source",
+  "hiddenIntro": "? skrywa kolor. Odsłoni się, gdy znajdzie się na wierzchu.",
+  "ok": "OK"
 }

@@ -7,6 +7,7 @@ import 'package:flaszki/src/ui/color_fill.dart';
 import 'package:flaszki/src/ui/style/orb_painter.dart';
 import 'package:flaszki_logic/flaszki_logic.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -84,7 +85,10 @@ void main() {
     await openSheet(tester);
     await tester.tap(_patterns);
     await tester.pumpAndSettle();
-    expect(jsonDecode(disk.data['settings']!)['colorblindPatterns'], isTrue);
+    expect(
+      jsonDecode(disk.data['settings']!)['data']['colorblindPatterns'],
+      isTrue,
+    );
     expect(fills(tester).every((f) => f.patterned), isTrue);
 
     await launch(tester);
@@ -111,11 +115,27 @@ void main() {
     await openSheet(tester);
     await tester.tap(_sound);
     await tester.pumpAndSettle();
-    expect(jsonDecode(disk.data['settings']!)['sound'], isFalse);
+    expect(jsonDecode(disk.data['settings']!)['data']['sound'], isFalse);
 
     await launch(tester);
     await openSheet(tester);
     expect(tester.widget<SwitchListTile>(_sound).value, isFalse);
+  });
+
+  testWidgets('toggles keep the Hidden Layers intro "seen" flag', (
+    tester,
+  ) async {
+    SaveStore(disk).saveSettings(const Settings(hiddenIntroSeen: true));
+    await launch(tester);
+    await openSheet(tester);
+    await tester.tap(_sound);
+    await tester.pumpAndSettle();
+    await tester.tap(_patterns);
+    await tester.pumpAndSettle();
+    final seen = SaveStore(disk).initial.settings;
+    expect(seen.hiddenIntroSeen, isTrue);
+    expect(seen.sound, isFalse);
+    expect(seen.colorblindPatterns, isTrue);
   });
 
   testWidgets('Back closes the sheet', (tester) async {
@@ -155,5 +175,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Flaszki'), findsWidgets);
     expect(find.text('Powered by Flutter'), findsOneWidget);
+  });
+
+  testWidgets('ON switch keeps its thumb distinct from the track on hover '
+      '(#60)', (tester) async {
+    await launch(tester);
+    await openSheet(tester);
+    final sw = find.descendant(of: _sound, matching: find.byType(Switch));
+    // Mouse in use, as on desktop: hover highlights show.
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(sw));
+    await tester.pumpAndSettle();
+
+    final fills = <Color>[];
+    expect(
+      tester.renderObject(sw),
+      paints..everything((_, args) {
+        fills.addAll(args.whereType<Paint>().map((p) => p.color));
+        return true;
+      }),
+    );
+    // Track painted first, thumb last.
+    expect(fills.last, isNot(fills.first));
   });
 }

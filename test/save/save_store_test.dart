@@ -115,6 +115,15 @@ void main() {
     },
   );
 
+  test('Hidden Layers intro "seen" flag: default false, persists', () {
+    expect(const Settings().hiddenIntroSeen, isFalse);
+    expect(Settings.fromJson(const {}).hiddenIntroSeen, isFalse);
+    const seen = Settings(hiddenIntroSeen: true);
+    launch().saveSettings(seen);
+    expect(launch().initial.settings.hiddenIntroSeen, isTrue);
+    expect(seen, isNot(const Settings()));
+  });
+
   test('settings round-trip', () {
     const custom = Settings(colorblindPatterns: true, sound: false);
     launch().saveSettings(custom);
@@ -145,14 +154,14 @@ void main() {
     };
 
     for (final MapEntry(key: what, value: bad) in corruptions.entries) {
-      test('progress: $what → Level 1, settings kept', () {
-        seed();
+      test('progress: $what → Level Number from level, settings kept', () {
+        final game = seed();
         disk.data['progress'] = bad;
         final s = launch().initial;
-        expect(s.levelNumber, 1);
-        expect(s.game, isNull); // level 4 ≠ progress 1
+        expect(s.levelNumber, 4);
+        expect(s.game!.toJson(), game.toJson());
         expect(s.settings, custom);
-        expect(logs, isNotEmpty);
+        expect(logs.single, contains('progress'));
       });
 
       test('level: $what → Level N fresh, settings kept', () {
@@ -180,7 +189,9 @@ void main() {
       seed();
       final j = jsonDecode(disk.data['level']!) as Map<String, Object?>;
       disk.data['level'] = jsonEncode({
-        ...j,
+        // v1 (no checksum), so only the illegal Pour makes it corrupt.
+        'schemaVersion': 1,
+        ...j['data']! as Map<String, Object?>,
         'pours': [
           [0, 0],
         ],
@@ -205,6 +216,107 @@ void main() {
     expect(s.game, isNull);
   });
 
+  test('a v1.0 save (all three keys) loads without loss', () {
+    final game = Game(generate(4).level);
+    for (final p in generate(4).report.solution!.take(2)) {
+      game.pour(p.from, p.to);
+    }
+    // Exactly what v1.0 wrote: flat fields, schemaVersion 1, no checksum.
+    disk.data
+      ..['progress'] = '{"schemaVersion":1,"levelNumber":4}'
+      ..['level'] = jsonEncode({
+        'schemaVersion': 1,
+        'levelNumber': 4,
+        ...game.toJson(),
+      })
+      ..['settings'] =
+          '{"schemaVersion":1,"colorblindPatterns":true,"sound":false,'
+          '"music":false,"haptics":false}';
+
+    final s = launch().initial;
+    expect(s.levelNumber, 4);
+    expect(s.game!.toJson(), game.toJson());
+    expect(s.settings, const Settings(colorblindPatterns: true, sound: false));
+    expect(logs, isEmpty);
+  });
+
+  group('tampered v2 key (checksum mismatch) falls back per key', () {
+    const custom = Settings(colorblindPatterns: true, sound: false);
+    late Game game;
+
+    setUp(() {
+      final store = launch();
+      store.saveSettings(custom);
+      game = Game(generate(4).level);
+      store.levelStarted(4, game);
+      for (final p in generate(4).report.solution!.take(2)) {
+        game.pour(p.from, p.to);
+        store.gameChanged(game);
+      }
+    });
+
+    /// Edits `data` of [key] in place, leaving the stored checksum stale.
+    void tamper(String key, void Function(Map<String, Object?> data) edit) {
+      final j = jsonDecode(disk.data[key]!) as Map<String, Object?>;
+      expect(j['schemaVersion'], 2);
+      expect(j['checksum'], matches(RegExp(r'^[0-9a-f]{8}$')));
+      edit(j['data']! as Map<String, Object?>);
+      disk.data[key] = jsonEncode(j);
+    }
+
+    test('untampered v2 save loads cleanly', () {
+      final s = launch().initial;
+      expect(s.levelNumber, 4);
+      expect(s.game!.toJson(), game.toJson());
+      expect(s.settings, custom);
+      expect(logs, isEmpty);
+    });
+
+    test('progress bad, level good → Level Number from level', () {
+      tamper('progress', (d) => d['levelNumber'] = 99);
+      final s = launch().initial;
+      expect(s.levelNumber, 4);
+      expect(s.game!.toJson(), game.toJson());
+      expect(s.settings, custom);
+      expect(logs.single, contains('progress'));
+    });
+
+    test('progress and level both bad → Level 1', () {
+      tamper('progress', (d) => d['levelNumber'] = 99);
+      tamper('level', (d) => d['pours'] = const []);
+      final s = launch().initial;
+      expect(s.levelNumber, 1);
+      expect(s.game, isNull);
+      expect(s.settings, custom);
+    });
+
+    test('level bad → Level N fresh, rest kept', () {
+      tamper('level', (d) => d['pours'] = const []);
+      final s = launch().initial;
+      expect(s.levelNumber, 4);
+      expect(s.game, isNull);
+      expect(s.settings, custom);
+      expect(logs.single, contains('level'));
+    });
+
+    test('settings bad → defaults, rest kept', () {
+      tamper('settings', (d) => d['sound'] = true);
+      final s = launch().initial;
+      expect(s.settings, const Settings());
+      expect(s.levelNumber, 4);
+      expect(s.game!.toJson(), game.toJson());
+      expect(logs.single, contains('settings'));
+    });
+
+    test('checksum is bound to the key (swapping keys is corrupt)', () {
+      // Same data under another key: checksum covers "<key>|…".
+      final p = jsonDecode(disk.data['progress']!) as Map<String, Object?>;
+      disk.data['settings'] = jsonEncode(p);
+      expect(launch().initial.settings, const Settings());
+      expect(logs.single, contains('settings'));
+    });
+  });
+
   test('older schemaVersion runs forward-only migrations in order', () {
     disk.data['progress'] = '{"schemaVersion":0,"level":7}';
     final store = SaveStore(
@@ -212,6 +324,7 @@ void main() {
       log: logs.add,
       migrations: {
         'progress': {
+          ...saveMigrations['progress']!,
           0: (j) => {'levelNumber': j['level']},
         },
       },

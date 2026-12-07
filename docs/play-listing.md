@@ -14,7 +14,7 @@ Play Console → Grow → Store presence → Main store listing; add **Polish
 | `images/icon.png` | App icon | 512×512 |
 | `images/featureGraphic.png` | Feature graphic | 1024×500 |
 | `images/phoneScreenshots/*.png` | Phone screenshots | 2–8, 1080×1920 |
-| `changelogs/default.txt` | Release notes | 500 |
+| `changelogs/default.txt` | Release notes (uploaded by `release.yml`) | 500 |
 
 `test/tool/store_listing_test.dart` checks the limits and sizes.
 Regenerate the graphics (real app, fixed levels and states, both locales):

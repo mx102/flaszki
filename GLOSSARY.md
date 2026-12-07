@@ -4,9 +4,16 @@
 
 **Layer**: one unit of fluid of a single Color inside a Flask.
 
+**Hidden Layer**: a Layer whose Color the player can't see yet; shown as "?". Never starts as the top Layer of its Flask. Revealed once it becomes the top Layer, moves in a Pour, or its Flask becomes a Completed Flask; stays revealed through Undo, hidden again by Restart.
+_Avoid_: hidden color, mystery layer
+
 **Color**: a fluid color. At most 12 distinct Colors exist in the game.
 
 **Pour**: a player move from a source Flask to a target Flask. Moves all contiguous same-Color top Layers of the source that fit into the target.
+
+**Undo**: a player action that reverses the last Pour, including any seal it caused. Revealed Hidden Layers stay revealed.
+
+**Restart**: a player action that returns the Level to its initial arrangement and Goal Queue: every Pour is dropped (nothing left to Undo) and every Hidden Layer is hidden again.
 
 **Level**: one puzzle instance: an initial arrangement of Flasks plus a Goal Queue. Identified by its Level Number; Level N is identical on every device running the same version of the game; an update may change it.
 
@@ -20,6 +27,8 @@ A Color may appear in the Goal Queue more than once. Only the next 4 entries are
 
 **Solved**: a Level whose Goal Queue is empty.
 
-**Dead End**: a state from which the Level can no longer be Solved. Not a loss; the player can Undo or Restart.
+**Dead End**: a state from which the Level can no longer be Solved, judged by the real Colors, including those of Hidden Layers. Not a loss; the player can Undo or Restart.
+
+**Forced Guess**: a state where no Pour is sure to avoid a Dead End given only what the player can see; any choice depends on the Colors of Hidden Layers. Allowed: a Level only promises to be solvable with full knowledge.
 
 **Breather**: a Level deliberately easier than the Levels around it; a rest in the ramp of difficulty.

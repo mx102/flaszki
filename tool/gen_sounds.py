@@ -137,6 +137,34 @@ def undo_swish():
     return norm(x * env, 0.35)
 
 
+def glass_shimmer(v):
+    """Hidden Layer reveal (PRD v1.1 §5): a soft glass shimmer, not a ping.
+
+    A cluster of rubbed-glass partials (inharmonic wine-glass ratios), each a
+    slightly detuned pair so it beats and shimmers, entering one after
+    another on a rising sweep, over a breath of high band-passed air. Soft
+    attack, ~0.7 s tail.
+    """
+    dur = 0.75
+    t = t_axis(dur)
+    rng = np.random.default_rng(70 + v)
+    f0 = [1480, 1660, 1320][v]
+    ratios = [1, 1.52, 2.27, 2.93, 3.81]
+    x = np.zeros_like(t)
+    for k, r in enumerate(ratios):
+        on = 0.012 + k * 0.045 + rng.uniform(0, 0.015)
+        tt = np.maximum(t - on, 0)
+        env = (1 - np.exp(-tt / 0.018)) * np.exp(-tt * (5.5 + 1.8 * k)) * (t >= on)
+        beat = 2.5 + 1.5 * k + rng.uniform(-0.5, 0.5)
+        f = f0 * r
+        pair = np.sin(2 * np.pi * f * tt) + np.sin(2 * np.pi * (f + beat) * tt + rng.uniform(0, 6.28))
+        x += pair * env * (0.75 ** k)
+    air = band(rng.standard_normal(len(t)), 5000, 12000)
+    air_env = np.sin(np.pi * np.minimum(t / 0.35, 1)) ** 2
+    x += 0.08 * air * air_env / np.max(np.abs(air))
+    return norm(x, 0.3)
+
+
 SOUNDS = {
     "select_1": lambda: clink(0),
     "select_2": lambda: clink(1),
@@ -154,6 +182,9 @@ SOUNDS = {
     "waitingCork_3": lambda: cork_squeak(2),
     "solved_1": solved_arpeggio,
     "undo_1": undo_swish,
+    "reveal_1": lambda: glass_shimmer(0),
+    "reveal_2": lambda: glass_shimmer(1),
+    "reveal_3": lambda: glass_shimmer(2),
 }
 
 

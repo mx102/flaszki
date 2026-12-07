@@ -1,7 +1,7 @@
 # Release (PRD §11, ADR 0007; setup in docs/release.md).
 # Push a vX.Y.Z tag matching pubspec.yaml → AOT golden check → signed AAB/APK
-# (build number = run number) in the `release` environment (manual approval)
-# → Play internal track + GitHub Release with the APK.
+# (build number = run number + vars.BUILD_NUMBER_OFFSET) in the `release` environment (manual approval)
+# → Play internal track (release notes from fastlane/metadata/android/*/changelogs) + GitHub Release with the APK.
 # Manual dispatch with dry_run=true builds and verifies the signed AAB/APK
 # and keeps them as workflow artifacts only (no Play upload, no Release).
 name: Release
@@ -34,7 +34,7 @@ jobs:
     outputs:
       build-name: ${{ steps.check.outputs.build-name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -56,10 +56,13 @@ jobs:
       contents: write
     env:
       BUILD_NAME: ${{ needs.version.outputs.build-name }}
-      BUILD_NUMBER: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Build number (run number + BUILD_NUMBER_OFFSET)
+        env:
+          OFFSET: ${{ vars.BUILD_NUMBER_OFFSET || '0' }}
+        run: echo "BUILD_NUMBER=$(( ${{ github.run_number }} + OFFSET ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -100,10 +103,22 @@ jobs:
             exit 1
           fi
           rm -f "$ANDROID_KEYSTORE_PATH"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android-${{ env.BUILD_NAME }}+${{ env.BUILD_NUMBER }}
           path: dist/
+      - name: Release notes from fastlane changelogs
+        # fastlane layout (<versionCode>.txt, else default.txt) → whatsnew-<locale> for Play.
+        run: |
+          mkdir -p "$RUNNER_TEMP/whatsnew"
+          for dir in fastlane/metadata/android/*/changelogs; do
+            locale="$(basename "$(dirname "$dir")")"
+            src="$dir/$BUILD_NUMBER.txt"
+            [ -f "$src" ] || src="$dir/default.txt"
+            [ -f "$src" ] || continue
+            cp "$src" "$RUNNER_TEMP/whatsnew/whatsnew-$locale"
+            echo "== $locale ($src)"; cat "$src"
+          done
       - name: Upload to Play internal track
         if: env.DRY_RUN != 'true'
         uses: r0adkll/upload-google-play@v1
@@ -111,6 +126,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.mx102.flaszki
           releaseFiles: dist/flaszki-${{ env.BUILD_NAME }}.aab
+          whatsNewDirectory: ${{ runner.temp }}/whatsnew
           track: internal
           # "draft" until the app's first Play release is published.
           status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}

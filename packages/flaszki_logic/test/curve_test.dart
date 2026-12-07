@@ -59,4 +59,33 @@ void main() {
   test('rejects Level numbers below 1', () {
     expect(() => curve(0), throwsArgumentError);
   });
+
+  group('hiddenLayers (PRD v1.1 §3.1)', () {
+    test('none below Level 100', () {
+      expect(hiddenLayers(1), 0);
+      expect(hiddenLayers(99), 0);
+    });
+
+    test('+1 every 10 Levels from L100', () {
+      expect(hiddenLayers(101), 1);
+      expect(hiddenLayers(109), 1);
+      expect(hiddenLayers(111), 2);
+      expect(hiddenLayers(199), 10);
+    });
+
+    test('capped at 12 from L210', () {
+      expect(hiddenLayers(209), 11);
+      expect(hiddenLayers(211), 12);
+      expect(hiddenLayers(999), 12);
+    });
+
+    test('Breathers get half, rounded up', () {
+      expect(hiddenLayers(100), 1); // ⌈1/2⌉
+      expect(hiddenLayers(110), 1); // ⌈2/2⌉
+      expect(hiddenLayers(150), 3); // ⌈6/2⌉
+      expect(hiddenLayers(200), 6); // ⌈11/2⌉
+      expect(hiddenLayers(210), 6); // ⌈12/2⌉
+      expect(hiddenLayers(1000), 6);
+    });
+  });
 }
