@@ -40,6 +40,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
       - if: matrix.target == 'linux'
         name: Linux build deps
         run: |
