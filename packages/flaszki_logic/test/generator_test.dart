@@ -94,4 +94,38 @@ void main() {
       throwsStateError,
     );
   });
+
+  group('Hidden Layers (PRD v1.1 §3.2)', () {
+    test('none for Levels 1–99', () {
+      for (var n = 1; n <= 99; n++) {
+        expect(generate(n).level.hidden, isEmpty, reason: 'Level $n');
+      }
+    });
+
+    test('placement holds for every Level 100–500', () {
+      for (var n = 100; n <= 500; n++) {
+        final level = generate(n).level;
+        final hidden = level.hidden;
+        expect(hidden, hasLength(hiddenLayers(n)), reason: 'Level $n');
+        expect(hidden.toSet(), hasLength(hidden.length), reason: 'Level $n');
+        final perFlask = List.filled(level.flasks.length, 0);
+        for (final (f, l) in hidden) {
+          final flask = level.flasks[f];
+          expect(flask.isFull, isTrue, reason: 'Level $n Flask $f');
+          expect(l, inInclusiveRange(0, flask.layers.length - 2));
+          perFlask[f]++;
+        }
+        final full = [
+          for (var f = 0; f < level.flasks.length; f++)
+            if (level.flasks[f].isFull) perFlask[f],
+        ];
+        expect(
+          full.reduce((a, b) => a > b ? a : b) -
+              full.reduce((a, b) => a < b ? a : b),
+          lessThanOrEqualTo(1),
+          reason: 'Level $n per-Flask spread',
+        );
+      }
+    }, timeout: const Timeout(Duration(minutes: 5)));
+  });
 }

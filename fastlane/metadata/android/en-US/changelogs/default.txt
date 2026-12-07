@@ -1,1 +1,3 @@
-First release.
+New: Hidden Layers. Some layers start hidden under smoke, marked "?", and are revealed once they reach the top or you pour them.
+Restart now asks before resetting the level.
+Visual fixes.

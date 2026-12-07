@@ -4,8 +4,10 @@
   "@undo": {"description": "Undo the last Pour (bottom bar tooltip and Dead End banner button)."},
   "restart": "Restart",
   "@restart": {"description": "Restart the Level from its start (bottom bar tooltip and Dead End banner button)."},
-  "restartConfirm": "Tap again to restart",
-  "@restartConfirm": {"description": "Restart tooltip while armed: a second tap within 2 s restarts."},
+  "restartAsk": "Restart this level?",
+  "@restartAsk": {"description": "Title of the popup the bottom bar Restart opens; its buttons are cancel and restart."},
+  "cancel": "Cancel",
+  "@cancel": {"description": "Generic Cancel button: dismisses a popup without acting."},
   "settings": "Settings",
   "@settings": {"description": "Gear button tooltip opening the Settings sheet."},
   "levelLabel": "Level {number}",
@@ -30,5 +32,9 @@
   "version": "Version",
   "@version": {"description": "Settings row showing the app version."},
   "openSourceLicenses": "Open-source licenses",
-  "@openSourceLicenses": {"description": "Button opening the list of open-source licenses."}
+  "@openSourceLicenses": {"description": "Button opening the list of open-source licenses."},
+  "hiddenIntro": "? hides a Color. It shows once it reaches the top.",
+  "@hiddenIntro": {"description": "First-time explanation banner on the first Level with Hidden Layers (shown as \"?\")."},
+  "ok": "OK",
+  "@ok": {"description": "Dismisses the first-time explanation banner."}
 }

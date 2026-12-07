@@ -39,6 +39,22 @@ void main() {
     expect(fluidBands([]), isEmpty);
   });
 
+  test('a Hidden Layer is its own band, never merged with a neighbour', () {
+    // Slots 0, 1 hidden (same Color as each other and as slot 2).
+    expect(fluidBands([3, 3, 3, 0], hidden: {0, 1}), const [
+      FluidBand(3, 1, hidden: true),
+      FluidBand(3, 1, hidden: true),
+      FluidBand(3, 1),
+      FluidBand(0, 1),
+    ]);
+    expect(fluidBands([5, 5, 5], hidden: {1}), const [
+      FluidBand(5, 1),
+      FluidBand(5, 1, hidden: true),
+      FluidBand(5, 1),
+    ]);
+    expect(const FluidBand(3, 1), isNot(const FluidBand(3, 1, hidden: true)));
+  });
+
   group('painters do not throw at extreme sizes', () {
     const sizes = [
       Size.zero,
@@ -54,6 +70,11 @@ void main() {
       'flask fractional': const FlaskPainter([FluidBand(2, 2.5)]),
       'flask patterned': FlaskPainter(
         fluidBands([1, 2, 3, 11]),
+        patterned: true,
+        tilt: 0.8,
+      ),
+      'flask hidden': FlaskPainter(
+        fluidBands([4, 4, 2], hidden: {0, 1}),
         patterned: true,
         tilt: 0.8,
       ),

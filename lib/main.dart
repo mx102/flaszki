@@ -21,5 +21,12 @@ Future<void> main() async {
   }
   final audio = SoloudAudioOut();
   if (!kIsWeb) unawaited(audio.start()); // web: first pointer down (unlock)
-  runApp(FlaszkiApp(save: SaveStore(kv), version: version, audioOut: audio));
+  runApp(
+    FlaszkiApp(
+      save: SaveStore(kv),
+      version: version,
+      audioOut: audio,
+      smokeDrift: true,
+    ),
+  );
 }

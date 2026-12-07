@@ -6,7 +6,7 @@ import 'style/style_a.dart';
 /// Height of the bottom bar (PRD §4.1).
 const double bottomBarHeight = 60;
 
-/// Bottom bar: Undo, Restart (armed look while armed), serif italic
+/// Bottom bar: Undo, Restart (asks via [onRestart]'s popup), serif italic
 /// "Level N", gear (PRD §4.6). Gear calls [onSettings] (Settings sheet =
 /// #28). Buttons are small glass discs (Style A).
 class BottomBar extends StatelessWidget {
@@ -14,7 +14,7 @@ class BottomBar extends StatelessWidget {
     super.key,
     required this.levelNumber,
     required this.canUndo,
-    required this.restartArmed,
+    required this.canRestart,
     required this.onUndo,
     required this.onRestart,
     this.onSettings,
@@ -22,7 +22,9 @@ class BottomBar extends StatelessWidget {
 
   final int levelNumber;
   final bool canUndo;
-  final bool restartArmed;
+
+  /// False at the Game's initial state (no Pours, nothing revealed).
+  final bool canRestart;
   final VoidCallback onUndo;
   final VoidCallback onRestart;
   final VoidCallback? onSettings;
@@ -43,12 +45,9 @@ class BottomBar extends StatelessWidget {
           const SizedBox(width: 8),
           _GlassButton(
             key: const ValueKey('restart'),
-            tooltip: restartArmed
-                ? context.l10n.restartConfirm
-                : context.l10n.restart,
-            onPressed: onRestart,
+            tooltip: context.l10n.restart,
+            onPressed: canRestart ? onRestart : null,
             icon: Icons.restart_alt,
-            armed: restartArmed,
           ),
           Expanded(
             child: Text(
@@ -76,20 +75,17 @@ class _GlassButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     required this.icon,
-    this.armed = false,
   });
 
   final String tooltip;
   final VoidCallback? onPressed;
   final IconData icon;
-  final bool armed;
 
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
-    final tint = armed ? StyleA.armed : const Color(0xFFFFFFFF);
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 120),
+    const glass = Color(0xFFFFFFFF);
+    return Container(
       width: 44,
       height: 44,
       decoration: BoxDecoration(
@@ -98,12 +94,12 @@ class _GlassButton extends StatelessWidget {
           center: const Alignment(-0.3, -0.4),
           radius: 0.6,
           colors: [
-            tint.withValues(alpha: armed ? 0.45 : 0.25),
-            tint.withValues(alpha: armed ? 0.15 : 0.06),
+            glass.withValues(alpha: 0.25),
+            glass.withValues(alpha: 0.06),
           ],
         ),
         border: Border.all(
-          color: tint.withValues(alpha: enabled ? 0.33 : 0.15),
+          color: glass.withValues(alpha: enabled ? 0.33 : 0.15),
         ),
       ),
       child: IconButton(
@@ -111,7 +107,7 @@ class _GlassButton extends StatelessWidget {
         onPressed: onPressed,
         padding: EdgeInsets.zero,
         iconSize: 22,
-        color: armed ? StyleA.armed : StyleA.text,
+        color: StyleA.text,
         disabledColor: StyleA.text.withValues(alpha: 0.3),
         icon: Icon(icon),
       ),
