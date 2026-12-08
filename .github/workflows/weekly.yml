@@ -4,7 +4,7 @@ name: Weekly builds
 
 on:
   schedule:
-    - cron: "41 4 * * 1"
+    - cron: "41 4 * * 0" # Sunday: quieter runners
   workflow_dispatch:
 
 jobs:
@@ -18,12 +18,10 @@ jobs:
           - target: android
             os: ubuntu-latest
             build: flutter build apk --release
-          - target: ios
+          # ios + macos share one job: macOS runners are scarce.
+          - target: apple
             os: macos-latest
-            build: flutter build ios --release --no-codesign
-          - target: macos
-            os: macos-latest
-            build: flutter build macos --release
+            build: flutter build ios --release --no-codesign && flutter build macos --release
           - target: windows
             os: windows-latest
             build: flutter build windows --release
