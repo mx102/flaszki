@@ -32,3 +32,12 @@ A Color may appear in the Goal Queue more than once. Only the next 4 entries are
 **Forced Guess**: a state where no Pour is sure to avoid a Dead End given only what the player can see; any choice depends on the Colors of Hidden Layers. Allowed: a Level only promises to be solvable with full knowledge.
 
 **Breather**: a Level deliberately easier than the Levels around it; a rest in the ramp of difficulty.
+
+**Obstacle**: a restriction or disturbance that strikes mid-Level at a Pour fixed by the Level. At most one kind of Obstacle per Level. Never makes a Level unsolvable with full knowledge. Its state follows from the Pours made, so Undo rewinds it.
+_Avoid_: hazard, trap, blocker
+
+**Frozen Flask**: an Obstacle; one Flask is frozen for a number of Pours.
+
+**Frozen Color**: an Obstacle; one Color is frozen for a number of Pours.
+
+**Shuffle**: an Obstacle; Flasks swap places on the board, keeping their Layers. Changes only positions, never contents.
