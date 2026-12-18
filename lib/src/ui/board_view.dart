@@ -122,6 +122,7 @@ class BoardView extends StatelessWidget {
       final slot = {for (var k = 0; k < shown.length; k++) shown[k]: k};
       final pillHeight = CountdownPill.heightFor(l);
       final fading = obstacles?.fadingAt(now);
+      final colorFrost = obstacles?.colorFrostAt(now);
       // Frozen Flask: the pill sits on its target (PRD v1.2 §5.1).
       ({ObstacleStatus status, double opacity})? pillOn(int i) {
         final c = obstacles?.countdown;
@@ -240,6 +241,7 @@ class BoardView extends StatelessWidget {
                   motion: pillMotion,
                 ),
           countdownOpacity: pill?.opacity ?? 1,
+          colorFrost: colorFrost,
         );
         if (offset != Offset.zero || scale != 1 || alpha != 1) {
           glass = Transform.translate(

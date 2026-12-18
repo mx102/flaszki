@@ -83,6 +83,8 @@ void paintSwirl(
   required double progress,
   bool patterned = false,
   double tile = patternTile,
+  double frost = 0,
+  int frostSeed = 0,
 }) {
   final (:width, :top, :bottom, :fillBottom) = box;
   final c = Offset(0, (top + bottom) / 2);
@@ -94,6 +96,14 @@ void paintSwirl(
   canvas.save();
   canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: r)));
   canvas.drawRect(layer, bandFill(col, width, top, fillBottom));
+  // A frozen Color's frost shows only as it is revealed (PRD v1.2 §5.4).
+  paintColorFrost(
+    canvas,
+    box,
+    frost: frost,
+    layer: bottom - top,
+    seed: frostSeed,
+  );
   if (patterned) {
     paintPattern(
       canvas,
@@ -113,4 +123,71 @@ void paintSwirl(
       ..color = Color.fromRGBO(255, 255, 255, 0.6 * (1 - progress)),
   );
   canvas.restore();
+}
+
+/// Frozen Color frost on one band (PRD v1.2 §5.4, look variant A), [frost]
+/// 0..1: a light wash (light enough that red never reads as pink), short
+/// jagged crystal streaks and a bright top edge on each Layer ([layer]
+/// tall, from [top] down). Streaks are drawn as a white stroke over a thin
+/// dark shade, so they show on light Colors too. Each streak's place,
+/// length and bends come from [seed], so no tile repeats and nothing reads
+/// as a colorblind pattern; callers draw the pattern over this.
+void paintColorFrost(
+  Canvas canvas,
+  LayerBox box, {
+  required double frost,
+  required double layer,
+  int seed = 0,
+}) {
+  final (:width, :top, :bottom, :fillBottom) = box;
+  final hh = bottom - top;
+  if (frost <= 0 || hh <= 0 || width <= 0) return;
+  canvas.save();
+  canvas.clipRect(Rect.fromLTRB(-width / 2, top, width / 2, fillBottom + 1));
+  canvas.drawRect(
+    Rect.fromLTRB(-width, top, width, fillBottom + 1),
+    Paint()..color = StyleA.colorFrost.withValues(alpha: 0.12 * frost),
+  );
+  final shade = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 3
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..color = StyleA.frostStreakShade.withValues(alpha: 0.7 * frost);
+  final line = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.1
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..color = StyleA.frostLine.withValues(alpha: 0.85 * frost);
+  final n = math.max(2, (hh / layer * 4).round());
+  for (var k = 0; k < n; k++) {
+    final len = width * (0.14 + 0.16 * frostRnd(seed, k * 7 + 1));
+    var p = Offset(
+      width * (frostRnd(seed, k * 7 + 2) - 0.5) * 0.85,
+      top + hh * (0.1 + 0.8 * frostRnd(seed, k * 7 + 3)),
+    );
+    final path = Path()..moveTo(p.dx, p.dy);
+    var a = math.pi * 2 * frostRnd(seed, k * 7 + 4);
+    // 3 segments, each bent sharply from the last: a jagged crystal.
+    for (var s = 0; s < 3; s++) {
+      final d = len / 3 * (0.6 + 0.8 * frostRnd(seed, k * 7 + 5 + s));
+      p += Offset(math.cos(a) * d, math.sin(a) * d * 0.7);
+      path.lineTo(p.dx, p.dy);
+      a += (s.isEven ? 1 : -1) * (0.9 + 0.9 * frostRnd(seed + s, k));
+    }
+    canvas.drawPath(path, shade);
+    canvas.drawPath(path, line);
+  }
+  final edge = Paint()..color = StyleA.frostLine.withValues(alpha: 0.7 * frost);
+  for (var y = top; y < bottom - 1; y += layer) {
+    canvas.drawRect(Rect.fromLTRB(-width, y, width, y + 1.2), edge);
+  }
+  canvas.restore();
+}
+
+/// Fixed pseudo-random 0..1 for frost (as the prototype's `rnd`).
+double frostRnd(int a, int b) {
+  final x = math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
+  return x - x.floorToDouble();
 }

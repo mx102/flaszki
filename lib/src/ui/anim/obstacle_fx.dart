@@ -248,6 +248,21 @@ class ObstacleFx {
     return FrostLook(frost: frost, flash: flash, thaw: thaw);
   }
 
+  /// The Frozen Color's frost at [now] (PRD v1.2 §5.4): its Color, the
+  /// frost amount (grows at the strike, thaws at the release / Cancel) and
+  /// the strike's white flash; null when no Color is frozen or thawing.
+  ({int color, double frost, double flash})? colorFrostAt(double now) {
+    final f = frozenAt(now);
+    if (f?.obstacle case final FrozenColor o) {
+      final s = _strike;
+      final flash = s != null && identical(s.obstacle, o)
+          ? _left(s.at, ObstacleTiming.flash, now)
+          : 0.0;
+      return (color: o.color, frost: f!.frost, flash: flash);
+    }
+    return null;
+  }
+
   /// The pill of an Obstacle just Cancelled, fading out.
   FadingPill? fadingAt(double now) {
     final f = _fade;

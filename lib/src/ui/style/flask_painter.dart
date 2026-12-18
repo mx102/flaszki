@@ -108,7 +108,21 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
     this.frost = 0,
     this.flash = 0,
     this.thaw,
+    this.frozenColor,
+    this.colorFrost = 0,
+    this.colorFlash = 0,
+    this.frostSeed = 0,
   }) : super(repaint: smokeClock);
+
+  /// Frozen Color (PRD v1.2 §5.4): every visible band of this Color gets
+  /// [colorFrost] (0..1, look A: wash, jagged streaks, bright top edge) and
+  /// the strike's white [colorFlash]; its pattern is drawn over the frost.
+  /// A Hidden Layer stays plain smoke; its frost comes with its swirl.
+  final int? frozenColor;
+  final double colorFrost, colorFlash;
+
+  /// Varies the frost streaks between Flasks (no repeating tile).
+  final int frostSeed;
 
   /// Frozen Flask rime 0..1 (PRD v1.2 §5.3, look A): ice crystals grow up
   /// the walls from the bottom over a light frost, the outline thickens and
@@ -194,6 +208,8 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
             progress: p,
             patterned: patterned,
             tile: tile,
+            frost: b.color == frozenColor ? colorFrost : 0,
+            frostSeed: frostSeed * 31 + i,
           );
         }
         if (i > 0) {
@@ -222,6 +238,23 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
         ..lineTo(h, y + 1)
         ..close();
       canvas.drawPath(body, bandFill(col, w, top, y));
+      if (b.color == frozenColor) {
+        final box = (width: w, top: top, bottom: surface, fillBottom: y);
+        paintColorFrost(
+          canvas,
+          box,
+          frost: colorFrost,
+          layer: thick,
+          seed: frostSeed * 31 + i,
+        );
+        if (colorFlash > 0) {
+          canvas.drawRect(
+            Rect.fromLTRB(-h, top, h, y + 1),
+            Paint()
+              ..color = StyleA.frostWhite.withValues(alpha: 0.8 * colorFlash),
+          );
+        }
+      }
       if (patterned) {
         paintPattern(
           canvas,
@@ -420,6 +453,10 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
       old.frost != frost ||
       old.flash != flash ||
       old.thaw != thaw ||
+      old.frozenColor != frozenColor ||
+      old.colorFrost != colorFrost ||
+      old.colorFlash != colorFlash ||
+      old.frostSeed != frostSeed ||
       !_sameBands(old.bands, bands);
 
   static bool _sameBands(List<FluidBand> a, List<FluidBand> b) {

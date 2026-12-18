@@ -34,7 +34,11 @@ class FlaskView extends StatelessWidget {
     this.frost = FrostLook.none,
     this.countdown,
     this.countdownOpacity = 1,
+    this.colorFrost,
   });
+
+  /// Frozen Color frost (PRD v1.2 §5.4): `ObstacleFx.colorFrostAt`.
+  final ({int color, double frost, double flash})? colorFrost;
 
   /// Frozen Flask look (PRD v1.2 §5.3, §5.6).
   final FrostLook frost;
@@ -100,6 +104,10 @@ class FlaskView extends StatelessWidget {
                 frost: frost.frost,
                 flash: frost.flash,
                 thaw: frost.thaw,
+                frozenColor: colorFrost?.color,
+                colorFrost: colorFrost?.frost ?? 0,
+                colorFlash: colorFrost?.flash ?? 0,
+                frostSeed: index,
               ),
             ),
           ),

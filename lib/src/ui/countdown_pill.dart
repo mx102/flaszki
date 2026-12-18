@@ -212,7 +212,7 @@ class CountdownGlyphPainter {
     final h = box.height;
     switch (glyph) {
       case CountdownGlyph.snow:
-        _snowflake(canvas, at, h * 0.32, StyleA.badgeText);
+        snowflake(canvas, at, h * 0.32, StyleA.badgeText);
       case CountdownGlyph.swap:
         _swap(canvas, at, h * 0.3, StyleA.badgeText);
       case CountdownGlyph.drop:
@@ -220,7 +220,8 @@ class CountdownGlyphPainter {
     }
   }
 
-  static void _snowflake(Canvas canvas, Offset c, double r, Color col) {
+  /// A six-armed ❄ of radius [r] centred at [c] (also the frosted orb).
+  static void snowflake(Canvas canvas, Offset c, double r, Color col) {
     final p = Paint()
       ..color = col
       ..style = PaintingStyle.stroke

@@ -17,6 +17,7 @@ import 'anim/obstacle_fx.dart';
 import 'board_view.dart';
 import 'bottom_bar.dart';
 import 'dead_end_banner.dart';
+import 'frozen_color_chip.dart';
 import 'goal_queue_strip.dart';
 import 'hidden_intro_banner.dart';
 import 'restart_popup.dart';
@@ -256,6 +257,27 @@ class _LevelScreenState extends State<LevelScreen>
     _runTicker();
   }
 
+  /// Frozen Color chip on the Goal Queue strip (PRD v1.2 §5.1): while its
+  /// Countdown shows, or fading out after a Cancel; gone at the release.
+  Widget? _frozenColorChip() {
+    final frost = _obstacles.colorFrostAt(_now)?.frost ?? 0;
+    final c = _obstacles.countdown;
+    final f = _obstacles.fadingAt(_now);
+    final (status, opacity) = c != null
+        ? (c, 1.0)
+        : f != null
+        ? (f.status, f.opacity)
+        : (null, 0.0);
+    if (status == null || status.obstacle is! FrozenColor) return null;
+    return FrozenColorChip(
+      key: const ValueKey('frozen-color-chip'),
+      status: status,
+      frost: frost,
+      opacity: opacity,
+      motion: widget.warningPulse,
+    );
+  }
+
   void _runTicker() {
     if (!_ticker.isActive) {
       _base = _now;
@@ -417,6 +439,7 @@ class _LevelScreenState extends State<LevelScreen>
                               ]),
                               nextOrbKey: _orbKey,
                               pop: _juice.orbPop(_now),
+                              trailing: _frozenColorChip(),
                             ),
                             Expanded(
                               child: Padding(
