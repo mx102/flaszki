@@ -7,7 +7,9 @@ import 'package:flutter/widgets.dart';
 import '../play/board_layout.dart';
 import '../play/goal_queue_view.dart';
 import 'anim/juice.dart';
+import 'anim/obstacle_fx.dart';
 import 'anim/pour_fx_painter.dart';
+import 'countdown_pill.dart';
 import 'flask_view.dart';
 import 'shake.dart';
 import 'style/backdrop_painter.dart';
@@ -43,7 +45,16 @@ class BoardView extends StatelessWidget {
     this.orbCenter,
     this.hidden = const [],
     this.smokeClock,
+    this.obstacles,
+    this.pillMotion = false,
   });
+
+  /// Obstacle view layer (PRD v1.2 §5), read at [now]: Countdown pill,
+  /// frost.
+  final ObstacleFx? obstacles;
+
+  /// Countdown pill may pulse at n = 1 (Reduce Motion still wins).
+  final bool pillMotion;
 
   final BoardState state;
 
@@ -109,6 +120,20 @@ class BoardView extends StatelessWidget {
         cells[k].top + cells[k].height - l * gapYRatio / 2 - gh / 2,
       );
       final slot = {for (var k = 0; k < shown.length; k++) shown[k]: k};
+      final pillHeight = CountdownPill.heightFor(l);
+      final fading = obstacles?.fadingAt(now);
+      // Frozen Flask: the pill sits on its target (PRD v1.2 §5.1).
+      ({ObstacleStatus status, double opacity})? pillOn(int i) {
+        final c = obstacles?.countdown;
+        if (c?.obstacle case FrozenFlask(:final flask) when flask == i) {
+          return (status: c!, opacity: 1);
+        }
+        if (fading?.status.obstacle case FrozenFlask(:final flask)
+            when flask == i) {
+          return (status: fading!.status, opacity: fading.opacity);
+        }
+        return null;
+      }
 
       final fx = <PourFx>[];
       final views = <int, Widget>{};
@@ -190,6 +215,7 @@ class BoardView extends StatelessWidget {
           }
         }
         final swirls = j?.revealsOf(i, now) ?? const <int, double>{};
+        final pill = pillOn(i);
         Widget glass = FlaskView(
           index: i,
           flask: state.flasks[i],
@@ -205,6 +231,15 @@ class BoardView extends StatelessWidget {
           smokeClock: smoke.containsKey(i) || swirls.isNotEmpty
               ? smokeClock
               : null,
+          frost: obstacles?.flaskAt(i, now) ?? FrostLook.none,
+          countdown: pill == null
+              ? null
+              : CountdownPill.of(
+                  pill.status,
+                  height: pillHeight,
+                  motion: pillMotion,
+                ),
+          countdownOpacity: pill?.opacity ?? 1,
         );
         if (offset != Offset.zero || scale != 1 || alpha != 1) {
           glass = Transform.translate(

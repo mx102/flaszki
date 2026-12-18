@@ -27,6 +27,7 @@ Future<void> main() async {
       version: version,
       audioOut: audio,
       smokeDrift: true,
+      warningPulse: true,
     ),
   );
 }
