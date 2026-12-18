@@ -30,6 +30,16 @@ Michał Dratkowski (Flaszki), licensed
 | `assets/audio/reveal_1.ogg` | Hidden Layer revealed: soft glass shimmer | CC BY 4.0 |
 | `assets/audio/reveal_2.ogg` | Hidden Layer revealed: soft glass shimmer | CC BY 4.0 |
 | `assets/audio/reveal_3.ogg` | Hidden Layer revealed: soft glass shimmer | CC BY 4.0 |
+| `assets/audio/obstacleWarning_1.ogg` | Obstacle warning: ice double tick | CC BY 4.0 |
+| `assets/audio/obstacleWarning_2.ogg` | Obstacle warning: ice double tick | CC BY 4.0 |
+| `assets/audio/freeze_1.ogg` | Frozen strike: ice crack + shimmer | CC BY 4.0 |
+| `assets/audio/freeze_2.ogg` | Frozen strike: ice crack + shimmer | CC BY 4.0 |
+| `assets/audio/freeze_3.ogg` | Frozen strike: ice crack + shimmer | CC BY 4.0 |
+| `assets/audio/thaw_1.ogg` | Obstacle release: three falling drips | CC BY 4.0 |
+| `assets/audio/thaw_2.ogg` | Obstacle release: three falling drips | CC BY 4.0 |
+| `assets/audio/frozenTap_1.ogg` | Tap on something frozen: ice clink | CC BY 4.0 |
+| `assets/audio/frozenTap_2.ogg` | Tap on something frozen: ice clink | CC BY 4.0 |
+| `assets/audio/frozenTap_3.ogg` | Tap on something frozen: ice clink | CC BY 4.0 |
 
 ## Third-party assets
 

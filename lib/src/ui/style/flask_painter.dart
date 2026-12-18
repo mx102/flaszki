@@ -105,7 +105,22 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
     this.wobblePhase = 0,
     this.reveals = const {},
     this.smokeClock,
+    this.frost = 0,
+    this.flash = 0,
+    this.thaw,
   }) : super(repaint: smokeClock);
+
+  /// Frozen Flask rime 0..1 (PRD v1.2 §5.3, look A): ice crystals grow up
+  /// the walls from the bottom over a light frost, the outline thickens and
+  /// turns white, icicles hang at the lip. At 1 it reads by shape alone
+  /// (thick white outline + icicles).
+  final double frost;
+
+  /// White frost flash 0..1 over the glass (strike, a tap on it frozen).
+  final double flash;
+
+  /// Thaw drips falling 0..1 (release / Cancel); null = none.
+  final double? thaw;
 
   /// Seconds driving the smoke's soft drift (PRD v1.1 §4.1); repaints on
   /// change without a rebuild. `null` = still smoke (as at time 0).
@@ -229,14 +244,18 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
       y = surface = top;
     }
     canvas.restore();
+    if (frost > 0 || flash > 0) _paintRime(canvas, path, g);
 
+    final outline = outlineWidth ?? (w * 0.045).clamp(1.0, 2.5);
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = outlineWidth ?? (w * 0.045).clamp(1.0, 2.5)
+        ..strokeWidth = outline * (1 + 0.8 * frost)
         ..strokeJoin = StrokeJoin.round
-        ..color = StyleA.glassOutline,
+        ..color = frost > 0
+            ? Color.lerp(StyleA.glassOutline, StyleA.frozenOutline, frost)!
+            : StyleA.glassOutline,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -252,7 +271,101 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
       ),
       Paint()..color = const Color(0x1AFFFFFF),
     );
+    if (frost > 0) _paintIcicles(canvas, g);
+    final d = thaw;
+    if (d != null && d < 1) _paintDrips(canvas, g, d);
     canvas.restore();
+  }
+
+  /// Rime (look A): a light frost wash and crystals along both walls,
+  /// grown from the bottom up to [frost]; then the [flash].
+  void _paintRime(Canvas canvas, Path path, FlaskGeometry g) {
+    final w = g.tubeWidth, h = g.size.height, cx = g.centerX;
+    canvas.save();
+    canvas.clipPath(path);
+    if (frost > 0) {
+      canvas.save();
+      canvas.clipRect(
+        Rect.fromLTRB(-w, h - h * 1.05 * frost, g.size.width + w, h),
+      );
+      canvas.drawRect(Offset.zero & g.size, Paint()..color = StyleA.rime);
+      final line = Paint()
+        ..color = StyleA.frostLine
+        ..strokeWidth = 1.2
+        ..strokeCap = StrokeCap.round;
+      for (var k = 0; k < 22; k++) {
+        final y = h * (k + 0.5) / 22;
+        final len = w * (0.12 + 0.25 * _rnd(k, 1));
+        final sgn = k.isOdd ? 1.0 : -1.0;
+        final x0 = cx + sgn * w / 2;
+        canvas.drawLine(
+          Offset(x0, y),
+          Offset(x0 - sgn * len, y - len * 0.4),
+          line,
+        );
+        canvas.drawLine(
+          Offset(x0 - sgn * len * 0.5, y - len * 0.2),
+          Offset(x0 - sgn * len * 0.6, y + len * 0.2),
+          line,
+        );
+      }
+      canvas.restore();
+    }
+    if (flash > 0) {
+      canvas.drawRect(
+        Offset.zero & g.size,
+        Paint()..color = StyleA.frostWhite.withValues(alpha: 0.75 * flash),
+      );
+    }
+    canvas.restore();
+  }
+
+  /// Five icicles hanging under the lip, length with [frost].
+  void _paintIcicles(Canvas canvas, FlaskGeometry g) {
+    final w = g.tubeWidth, h = g.size.height, cx = g.centerX;
+    final ice = Paint()
+      ..color = StyleA.frostWhite.withValues(alpha: 0.9 * frost);
+    final half = math.max(1.5, w * 0.07);
+    for (var k = 0; k < 5; k++) {
+      final x = cx - w * 0.55 + w * 1.1 * (k + 0.5) / 5;
+      final len = h * 0.09 * (0.5 + _rnd(k, 40)) * frost;
+      canvas.drawPath(
+        Path()
+          ..moveTo(x - half, 1)
+          ..lineTo(x + half, 1)
+          ..lineTo(x, 1 + len)
+          ..close(),
+        ice,
+      );
+    }
+  }
+
+  /// Thaw: drops fall from the lower glass and fade, [t] 0..1.
+  void _paintDrips(Canvas canvas, FlaskGeometry g, double t) {
+    final w = g.tubeWidth, h = g.size.height, cx = g.centerX;
+    final r = math.max(1.6, w * 0.08);
+    final paint = Paint()
+      ..color = StyleA.frostWhite.withValues(alpha: 0.85 * (1 - t));
+    for (var k = 0; k < 5; k++) {
+      final start = _rnd(k, 7) * 0.3;
+      final q = (t - start) / (1 - start);
+      if (q <= 0) continue;
+      final x = cx + (_rnd(k, 3) - 0.5) * w * 0.9;
+      final y = h * (0.5 + 0.4 * _rnd(k, 5)) + q * q * h * 0.35;
+      canvas.drawPath(
+        Path()
+          ..moveTo(x, y - r * 1.2)
+          ..cubicTo(x + r * 0.9, y, x + r * 0.8, y + r, x, y + r)
+          ..cubicTo(x - r * 0.8, y + r, x - r * 0.9, y, x, y - r * 1.2),
+        paint,
+      );
+    }
+  }
+
+  /// Fixed pseudo-random 0..1 (as the prototype's `rnd`).
+  static double _rnd(int a, int b) {
+    final x = math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
+    return x - x.floorToDouble();
   }
 
   /// [bands] with each Layer in [reveals] still swirling split out as its
@@ -304,6 +417,9 @@ class FlaskPainter extends CustomPainter implements PatternedPainter {
       old.wobblePhase != wobblePhase ||
       !mapEquals(old.reveals, reveals) ||
       old.smokeClock != smokeClock ||
+      old.frost != frost ||
+      old.flash != flash ||
+      old.thaw != thaw ||
       !_sameBands(old.bands, bands);
 
   static bool _sameBands(List<FluidBand> a, List<FluidBand> b) {

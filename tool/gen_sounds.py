@@ -5,6 +5,7 @@ Own work, CC BY 4.0 (ADR 0003). Deterministic: fixed seeds; re-run after
 changing a recipe and commit the OGGs.
 
 Needs numpy and ffmpeg (Vorbis encoder). Usage: python3 tool/gen_sounds.py
+[name ...] (default: all)
 """
 
 import os
@@ -165,6 +166,69 @@ def glass_shimmer(v):
     return norm(x, 0.3)
 
 
+def ice_tick(v):
+    """Obstacle warning (PRD v1.2 §7): an ice double tick, two short bright
+    glassy ticks 0.1 s apart."""
+    total = 0.26
+    f0 = [1900, 2080][v]
+    rng = np.random.default_rng(80 + v)
+    x = np.zeros_like(t_axis(total))
+    for i, t0 in enumerate([0.0, 0.1]):
+        x += (0.85 if i else 1) * bell(f0 * (1 + 0.03 * i), total, [1, 2.41, 3.93], [1, 0.4, 0.2], 60, t0=t0, total=total)
+        click = rng.standard_normal(len(x)) * np.exp(-np.maximum(t_axis(total) - t0, 0) * 1500) * (t_axis(total) >= t0)
+        x += 0.25 * band(click, 4000, 14000)
+    return norm(x, 0.4)
+
+
+def ice_crack(v):
+    """Frozen strike (PRD v1.2 §7): a sharp ice crack (a burst of crackles)
+    and a high shimmer that sinks a little as it fades."""
+    dur = 0.75
+    t = t_axis(dur)
+    rng = np.random.default_rng(90 + v)
+    crack = np.zeros_like(t)
+    for _ in range(9):
+        t0 = rng.uniform(0, 0.07)
+        tt = np.maximum(t - t0, 0)
+        crack += rng.uniform(0.4, 1) * rng.standard_normal(len(t)) * np.exp(-tt * rng.uniform(120, 260)) * (t >= t0)
+    crack = band(crack, 2200, 15000)
+    shimmer = np.zeros_like(t)
+    f0 = [2600, 2750, 2450][v]
+    for k, r in enumerate([1, 1.21, 1.5]):
+        on = 0.02 + 0.03 * k
+        tt = np.maximum(t - on, 0)
+        f = f0 * r * (1 - 0.15 * tt / dur)
+        shimmer += np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt * 6) * (1 - np.exp(-tt / 0.01)) * (t >= on)
+    x = crack / np.max(np.abs(crack)) + 0.35 * shimmer / np.max(np.abs(shimmer))
+    return norm(x, 0.5)
+
+
+def drips(v):
+    """Release (PRD v1.2 §7): three falling drips, each a short plink whose
+    pitch rises (a water drop), lower each time."""
+    total = 0.62
+    t = t_axis(total)
+    base = [[1700, 1420, 1180], [1600, 1350, 1120]][v]
+    x = np.zeros_like(t)
+    for i, f0 in enumerate(base):
+        t0 = 0.14 * i + 0.01 * v
+        tt = np.maximum(t - t0, 0)
+        f = f0 * (1 + 0.5 * (1 - np.exp(-tt * 40)))
+        ph = 2 * np.pi * np.cumsum(f * (t >= t0)) / SR
+        x += np.sin(ph) * np.exp(-tt * 28) * (1 - np.exp(-tt / 0.002)) * (t >= t0) * (1 - 0.15 * i)
+    return norm(x, 0.4)
+
+
+def ice_clink(v):
+    """Tap on something frozen (PRD v1.2 §5.6): a short ice clink, lower and
+    drier than the Select clink."""
+    dur = 0.18
+    f0 = [1150, 1240, 1080][v]
+    x = bell(f0, dur, [1, 1.5, 2.83], [1, 0.6, 0.25], 30)
+    click = np.random.default_rng(100 + v).standard_normal(len(x)) * np.exp(-t_axis(dur) * 700)
+    return norm(x + 0.35 * band(click, 3000, 12000), 0.45)
+
+
 SOUNDS = {
     "select_1": lambda: clink(0),
     "select_2": lambda: clink(1),
@@ -185,6 +249,16 @@ SOUNDS = {
     "reveal_1": lambda: glass_shimmer(0),
     "reveal_2": lambda: glass_shimmer(1),
     "reveal_3": lambda: glass_shimmer(2),
+    "obstacleWarning_1": lambda: ice_tick(0),
+    "obstacleWarning_2": lambda: ice_tick(1),
+    "freeze_1": lambda: ice_crack(0),
+    "freeze_2": lambda: ice_crack(1),
+    "freeze_3": lambda: ice_crack(2),
+    "thaw_1": lambda: drips(0),
+    "thaw_2": lambda: drips(1),
+    "frozenTap_1": lambda: ice_clink(0),
+    "frozenTap_2": lambda: ice_clink(1),
+    "frozenTap_3": lambda: ice_clink(2),
 }
 
 
@@ -209,7 +283,10 @@ def write_ogg(name, x):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    only = sys.argv[1:]  # optional: names to (re)generate, e.g. freeze_1
     for name, make in SOUNDS.items():
+        if only and name not in only:
+            continue
         write_ogg(name, make())
         print(name)
     return 0
