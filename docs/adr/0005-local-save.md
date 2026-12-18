@@ -34,3 +34,11 @@ Progress is local-only (no accounts, no cloud sync, no level select). The app sa
 - **schemaVersion 2** for all three keys. The v1→v2 migration only wraps the fields in `data`; v1 is accepted without a checksum. After a downgrade, v1.0 treats v2 as corrupt, so it never quietly shows Hidden Layers' Colors.
 - `settings` gains `hiddenIntroSeen`, the first-time Hidden Layers explanation flag (set on dismiss).
 - A save made in v1.0 that is mid-Level at Level 100 or above finishes from its snapshot with no Hidden Layers, as the update rule above already says.
+
+## Amendment (v1.2): Obstacles
+
+- **Schedule in the snapshot**: `Level.toJson` gains `obstacles`, the Level's Obstacles in order, written only when non-empty, so the `level` payload of Levels without Obstacles is unchanged. No runtime Obstacle state is saved (Countdown, active, Cancelled, Shuffle positions): it is a pure function of the snapshot and the Pour log, rebuilt by the replay, so Undo and Restart need nothing new. Pours stay logged by Flask index, which is the Flask's identity across a Shuffle.
+- **Shape**: tagged objects, e.g. `{"kind":"frozenFlask","k":12,"d":3,"flask":4}`, `{"kind":"frozenColor","k":30,"d":2,"color":7}`, `{"kind":"shuffle","k":20,"cycle":[1,5,3]}`.
+- **Validation, shape only**: `level` is corrupt (start Level N fresh) on an unknown `kind`, k < 1 or d < 1, a Flask index out of range, a Color not in the Level, a cycle with < 2 entries, duplicates or bad indices, more than one kind, overlapping active spans, or a Pour in the log that is illegal under the Obstacles. Not checked against the ramp: the snapshot stands alone, so it survives an `obstacleVersion` bump.
+- **schemaVersion 3 for `level` only** (v2→v3 leaves the fields unchanged). Without it v1.1 would ignore `obstacles` and silently resume the board Obstacle-free (Shuffled Flasks jumping back), then rewrite `level` without them. With it, a downgrade starts Level N fresh. `progress` and `settings` stay at 2: new Obstacle intro flags in `settings` default to off when missing and are ignored by v1.1, so a bump would only wipe settings on a downgrade.
+- A save made in v1.1 that is mid-Level at Level 250 or above finishes from its snapshot with no Obstacles; likewise, after an `obstacleVersion` bump the snapshot keeps its own schedule. Both follow the update rule above.
