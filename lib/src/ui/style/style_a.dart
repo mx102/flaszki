@@ -49,6 +49,21 @@ abstract final class StyleA {
   static const badge = Color(0xE6E6F5FF);
   static const badgeText = Color(0xFF14233A);
 
+  // Obstacles (PRD v1.2 §5, look variant A): Countdown pill and frost.
+  static const pillPending = Color(0xEBE6E6F5); // rgba(230,230,245,.92)
+  static const pillActive = Color(0xFFA8DCFF);
+  static const pillActiveOutline = Color(0xFFE9F7FF);
+  static const pillDrop = Color(0xFF1D5F9A);
+  static const icyGlow = Color(0xFFA0DCFF); // rgb(160,220,255)
+  static const rime = Color(0x29E1F2FF); // rgba(225,242,255,.16)
+  static const frostLine = Color(0xD9FFFFFF); // rgba(255,255,255,.85)
+  static const frostWhite = Color(0xFFEBF8FF); // flash, icicles, drips
+  static const frozenOutline = Color(0xFFF0FAFF);
+  static const orbFrost = Color(0xFFE1F2FF); // frosted orb wash
+  static const colorFrost = Color(0xFFE8F6FF); // Frozen Color wash
+  static const frostStreakShade = Color(0x8C1E4A73); // streak under-stroke
+  static const chipDivider = Color(0x33DCF0FF); // rgba(220,240,255,.2)
+
   // Text / UI chrome.
   static const text = Color(0xFFDFEFFF);
   static const label = Color(0xD9DCF0FF); // rgba(220,240,255,.85)

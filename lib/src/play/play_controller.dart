@@ -48,6 +48,14 @@ class Rejected extends TapEffect {
   final int target;
 }
 
+/// Tap on something an active Obstacle freezes (PRD v1.2 §5.6): a frozen
+/// Flask as source or target, or a source whose top is the frozen Color.
+/// Nothing poured; selection cleared; frost flash on [flask], no shake.
+class RejectedFrozen extends TapEffect {
+  const RejectedFrozen(this.flask);
+  final int flask;
+}
+
 /// Tap ignored (Level Solved, Flask not on the board, or an empty Flask with
 /// nothing selected).
 class Ignored extends TapEffect {
@@ -74,12 +82,17 @@ class PlayController {
     if (sel == null) {
       // Nothing to pour: not an invalid Pour target, so no shake (§4.2).
       if (state.flasks[i].isEmpty) return const Ignored();
+      if (game.isSourceBlocked(i)) return RejectedFrozen(i);
       _selected = i;
       return Selected(i);
     }
     if (sel == i) {
       _selected = null;
       return const Deselected();
+    }
+    if (game.isTargetBlocked(i)) {
+      _selected = null;
+      return RejectedFrozen(i);
     }
     final before = state;
     final hiddenBefore = game.hidden;

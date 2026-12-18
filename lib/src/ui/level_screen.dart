@@ -13,9 +13,11 @@ import '../play/goal_queue_view.dart';
 import '../play/level_sequencer.dart';
 import '../play/play_controller.dart';
 import 'anim/juice.dart';
+import 'anim/obstacle_fx.dart';
 import 'board_view.dart';
 import 'bottom_bar.dart';
 import 'dead_end_banner.dart';
+import 'frozen_color_chip.dart';
 import 'goal_queue_strip.dart';
 import 'hidden_intro_banner.dart';
 import 'restart_popup.dart';
@@ -49,6 +51,7 @@ class LevelScreen extends StatefulWidget {
     this.hiddenIntroSeen = false,
     this.onHiddenIntroDismissed,
     this.smokeDrift = false,
+    this.warningPulse = false,
   });
 
   final LevelSource levelSource;
@@ -88,6 +91,11 @@ class LevelScreen extends StatefulWidget {
   /// no idle frames (tests).
   final bool smokeDrift;
 
+  /// The Countdown pill pulses at n = 1 (PRD v1.2 §5.2), unless the
+  /// platform asks to reduce animations (then a steady glow). Off = steady
+  /// glow and no idle frames (tests).
+  final bool warningPulse;
+
   @override
   State<LevelScreen> createState() => _LevelScreenState();
 }
@@ -119,6 +127,10 @@ class _LevelScreenState extends State<LevelScreen>
       widget.audio?.cue(c);
       widget.onJuice?.call(c);
     },
+  );
+  // Obstacles (PRD v1.2 §5): Countdown, strike / release, frost.
+  late final ObstacleFx _obstacles = ObstacleFx(
+    onCue: (c) => widget.audio?.obstacle(c),
   );
   late final Ticker _ticker = createTicker(_tick);
   final ValueNotifier<double> _smokeClock = ValueNotifier(0);
@@ -174,6 +186,7 @@ class _LevelScreenState extends State<LevelScreen>
       _solvedTimer?.cancel();
       _solvedTimer = null;
       _juice.clear();
+      _obstacles.reset(game.obstacles, slots: game.slots);
       _introShowing = !_introSeen && game.level.hidden.isNotEmpty;
     });
     _deadEnd.stateChanged(DeadEndQuery.of(_play!.game));
@@ -184,12 +197,19 @@ class _LevelScreenState extends State<LevelScreen>
     final play = _play;
     if (play == null) return;
     _juice.finishInvolving(i, _now);
+    _obstacles.finishInvolving(i, _now);
+    // Shuffle movers in flight (PRD v1.2 §5.5).
+    if (_obstacles.shufflingAt(_now)) return;
     final effect = play.tapFlask(i);
     widget.audio?.tap(effect);
     _deadEnd.input();
     setState(() {
       if (effect is Rejected) {
         _shakes[effect.target] = (_shakes[effect.target] ?? 0) + 1;
+      }
+      if (effect is RejectedFrozen) {
+        _obstacles.rejectedTap(effect.flask, _now);
+        _runTicker();
       }
       if (effect is Poured) _startPour(effect);
     });
@@ -229,6 +249,40 @@ class _LevelScreenState extends State<LevelScreen>
       revealed: _play!.game.lastRevealed,
       now: _now,
     );
+    _obstacles.pourMade(
+      _play!.game.obstacles,
+      slots: _play!.game.slots,
+      from: p.from,
+      to: p.to,
+      landsAt: _now + PourTiming(p.outcome.layersMoved).landsAt,
+      endsAt: _now + PourTiming(p.outcome.layersMoved).total,
+      now: _now,
+    );
+    _runTicker();
+  }
+
+  /// Frozen Color chip on the Goal Queue strip (PRD v1.2 §5.1): while its
+  /// Countdown shows, or fading out after a Cancel; gone at the release.
+  Widget? _frozenColorChip() {
+    final frost = _obstacles.colorFrostAt(_now)?.frost ?? 0;
+    final c = _obstacles.countdown;
+    final f = _obstacles.fadingAt(_now);
+    final (status, opacity) = c != null
+        ? (c, 1.0)
+        : f != null
+        ? (f.status, f.opacity)
+        : (null, 0.0);
+    if (status == null || status.obstacle is! FrozenColor) return null;
+    return FrozenColorChip(
+      key: const ValueKey('frozen-color-chip'),
+      status: status,
+      frost: frost,
+      opacity: opacity,
+      motion: widget.warningPulse,
+    );
+  }
+
+  void _runTicker() {
     if (!_ticker.isActive) {
       _base = _now;
       _ticker.start();
@@ -238,22 +292,30 @@ class _LevelScreenState extends State<LevelScreen>
   void _tick(Duration elapsed) {
     _now = _base + elapsed.inMicroseconds / 1e6;
     _juice.advance(_now);
-    if (!_juice.isActive) _ticker.stop();
+    _obstacles.advance(_now);
+    if (!_juice.isActive && !_obstacles.isActive) _ticker.stop();
     setState(() {});
     _armSolved();
   }
 
   /// Undo / Restart moved the Game back: drop juice; sealed Flasks back on
-  /// the board reflow in quickly.
-  void _rewound(BoardState before) {
+  /// the board reflow in quickly. Undo across a Shuffle flies the Flasks
+  /// back ([fly]); Restart snaps them (PRD v1.2 §5.7).
+  void _rewound(BoardState before, {bool fly = false}) {
     final after = _play!.state;
     final restored = [
       for (var i = 0; i < after.flasks.length; i++)
         if (after.isOnBoard(i) && !before.isOnBoard(i)) i,
     ];
     _juice.clear(restored: restored);
-    _reflow = restored.isEmpty ? reflowDuration : reverseReflowDuration;
     if (_ticker.isActive) _ticker.stop();
+    _obstacles.reset(
+      _play!.game.obstacles,
+      slots: _play!.game.slots,
+      flyAt: fly ? _now : null,
+    );
+    _reflow = restored.isEmpty ? reflowDuration : reverseReflowDuration;
+    if (_obstacles.isActive) _runTicker();
   }
 
   /// NEXT orb centre in board coordinates (seal fly-in target).
@@ -291,7 +353,7 @@ class _LevelScreenState extends State<LevelScreen>
 
   void _undo() => _rewind((play) {
     if (play.undo()) widget.audio?.undo();
-  });
+  }, fly: true);
 
   /// Bottom bar Restart: asks first (PRD §4.6).
   Future<void> _restart() async {
@@ -305,13 +367,13 @@ class _LevelScreenState extends State<LevelScreen>
 
   /// Undo / Restart: [change] moves the Game back; drops juice, rechecks
   /// Dead End, saves.
-  void _rewind(void Function(PlayController play) change) {
+  void _rewind(void Function(PlayController play) change, {bool fly = false}) {
     final play = _play;
     if (play == null) return;
     final before = play.state;
     setState(() {
       change(play);
-      _rewound(before);
+      _rewound(before, fly: fly);
     });
     _deadEnd.stateChanged(DeadEndQuery.of(play.game));
     widget.onGameChanged?.call(play.game);
@@ -387,6 +449,7 @@ class _LevelScreenState extends State<LevelScreen>
                               ]),
                               nextOrbKey: _orbKey,
                               pop: _juice.orbPop(_now),
+                              trailing: _frozenColorChip(),
                             ),
                             Expanded(
                               child: Padding(
@@ -397,6 +460,9 @@ class _LevelScreenState extends State<LevelScreen>
                                     state: play.state,
                                     hidden: play.game.hidden,
                                     smokeClock: drift ? _smokeClock : null,
+                                    obstacles: _obstacles,
+                                    pillMotion: widget.warningPulse,
+                                    headroom: boardPadding,
                                     juice: _juice,
                                     now: _now,
                                     reflow: _reflow,

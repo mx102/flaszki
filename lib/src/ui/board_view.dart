@@ -7,7 +7,9 @@ import 'package:flutter/widgets.dart';
 import '../play/board_layout.dart';
 import '../play/goal_queue_view.dart';
 import 'anim/juice.dart';
+import 'anim/obstacle_fx.dart';
 import 'anim/pour_fx_painter.dart';
+import 'countdown_pill.dart';
 import 'flask_view.dart';
 import 'shake.dart';
 import 'style/backdrop_painter.dart';
@@ -43,7 +45,21 @@ class BoardView extends StatelessWidget {
     this.orbCenter,
     this.hidden = const [],
     this.smokeClock,
+    this.obstacles,
+    this.pillMotion = false,
+    this.headroom = 0,
   });
+
+  /// Space between the top of this board and what sits above it (the Goal
+  /// Queue strip); the Shuffle pill centres in it (PRD v1.2 §5.1).
+  final double headroom;
+
+  /// Obstacle view layer (PRD v1.2 §5), read at [now]: Countdown pill,
+  /// frost.
+  final ObstacleFx? obstacles;
+
+  /// Countdown pill may pulse at n = 1 (Reduce Motion still wins).
+  final bool pillMotion;
 
   final BoardState state;
 
@@ -72,8 +88,11 @@ class BoardView extends StatelessWidget {
     builder: (context, box) {
       final j = juice;
       final ghosts = j?.ghosts(now) ?? const <int>{};
+      // Drawn by board slot (Shuffle, PRD v1.2 §3.3).
+      final order =
+          obstacles?.slots ?? List.generate(state.flasks.length, (i) => i);
       final shown = [
-        for (var i = 0; i < state.flasks.length; i++)
+        for (final i in order)
           if (state.isOnBoard(i) || ghosts.contains(i)) i,
       ];
       final cells = placeCells(
@@ -104,11 +123,79 @@ class BoardView extends StatelessWidget {
       final shelves = {
         for (final c in cells) c.top + c.height - l * gapYRatio / 2 + l * 0.15,
       }.toList();
-      Offset glassCenter(int k) => Offset(
-        cells[k].left + cells[k].width / 2,
-        cells[k].top + cells[k].height - l * gapYRatio / 2 - gh / 2,
+      Offset centerOf(CellRect c) => Offset(
+        c.left + c.width / 2,
+        c.top + c.height - l * gapYRatio / 2 - gh / 2,
       );
+      Offset glassCenter(int k) => centerOf(cells[k]);
+      // Shuffle (PRD v1.2 §5.5): movers fly from where they stood, in arcs,
+      // all at once; the same arcs under Reduce Motion.
+      final flight = obstacles?.flightAt(now);
+      final flewFrom = <int, Offset>{};
+      if (flight != null) {
+        final on = shown.toSet();
+        final was = [
+          for (final i in flight.from)
+            if (on.contains(i)) i,
+        ];
+        final old = placeCells(
+          metrics,
+          was.length,
+          box.maxWidth,
+          box.maxHeight,
+        );
+        for (var k = 0; k < was.length; k++) {
+          flewFrom[was[k]] = centerOf(old[k]);
+        }
+      }
       final slot = {for (var k = 0; k < shown.length; k++) shown[k]: k};
+      final pillHeight = CountdownPill.heightFor(l);
+      final fading = obstacles?.fadingAt(now);
+      final colorFrost = obstacles?.colorFrostAt(now);
+      // Frozen Flask: the pill sits on its target (PRD v1.2 §5.1).
+      ({ObstacleStatus status, double opacity})? pillOn(int i) {
+        final c = obstacles?.countdown;
+        if (c?.obstacle case FrozenFlask(:final flask) when flask == i) {
+          return (status: c!, opacity: 1);
+        }
+        if (fading?.status.obstacle case FrozenFlask(:final flask)
+            when flask == i) {
+          return (status: fading!.status, opacity: fading.opacity);
+        }
+        return null;
+      }
+
+      // Shuffle: one pill for the board, centred between the Goal Queue
+      // strip and the top glasses; it marks no Flask (PRD v1.2 §5.1).
+      Widget? boardPill;
+      final c = obstacles?.countdown;
+      final shuffle = c != null && c.obstacle is Shuffle
+          ? (status: c, opacity: 1.0)
+          : fading != null && fading.status.obstacle is Shuffle
+          ? (status: fading.status, opacity: fading.opacity)
+          : null;
+      if (shuffle != null && cells.isNotEmpty) {
+        final gapTop = -headroom;
+        final gapBottom = glassCenter(0).dy - gh / 2;
+        final cy = (gapTop + gapBottom) / 2;
+        final pill = CountdownPill.of(
+          shuffle.status,
+          height: pillHeight,
+          motion: pillMotion,
+        );
+        boardPill = Positioned(
+          key: const ValueKey('countdown-board'),
+          left: box.maxWidth / 2 - pillHeight,
+          top: cy - pillHeight / 2,
+          width: pillHeight * 2,
+          height: pillHeight,
+          child: IgnorePointer(
+            child: shuffle.opacity < 1
+                ? Opacity(opacity: shuffle.opacity, child: pill)
+                : pill,
+          ),
+        );
+      }
 
       final fx = <PourFx>[];
       final views = <int, Widget>{};
@@ -189,7 +276,16 @@ class BoardView extends StatelessWidget {
             front.add(i);
           }
         }
+        final start = flewFrom[i];
+        if (flight != null && start != null && start != home) {
+          final e = easeInOut(flight.t);
+          final arc = math.sin(math.pi * e);
+          offset += (start - home) * (1 - e) + Offset(0, -arc * gh * 0.5);
+          scale *= 1 + 0.12 * arc;
+          front.add(i);
+        }
         final swirls = j?.revealsOf(i, now) ?? const <int, double>{};
+        final pill = pillOn(i);
         Widget glass = FlaskView(
           index: i,
           flask: state.flasks[i],
@@ -205,6 +301,16 @@ class BoardView extends StatelessWidget {
           smokeClock: smoke.containsKey(i) || swirls.isNotEmpty
               ? smokeClock
               : null,
+          frost: obstacles?.flaskAt(i, now) ?? FrostLook.none,
+          countdown: pill == null
+              ? null
+              : CountdownPill.of(
+                  pill.status,
+                  height: pillHeight,
+                  motion: pillMotion,
+                ),
+          countdownOpacity: pill?.opacity ?? 1,
+          colorFrost: colorFrost,
         );
         if (offset != Offset.zero || scale != 1 || alpha != 1) {
           glass = Transform.translate(
@@ -222,7 +328,9 @@ class BoardView extends StatelessWidget {
         final i = shown[k];
         final ghost = ghosts.contains(i);
         return AnimatedPositioned(
-          key: ValueKey(i),
+          // A new board slot (Shuffle, Undo, Restart) jumps; the glass
+          // flies there on its own. Seal reflows slide.
+          key: ValueKey((i, order.indexOf(i))),
           duration: reflow,
           curve: Curves.easeOut,
           left: cells[k].left,
@@ -269,6 +377,7 @@ class BoardView extends StatelessWidget {
               child: CustomPaint(painter: ShelfPainter(shelves)),
             ),
           ),
+          ?boardPill,
           // Moving glasses (pouring sources, flying seals) draw on top.
           for (var k = 0; k < shown.length; k++)
             if (!front.contains(shown[k])) cell(k),
