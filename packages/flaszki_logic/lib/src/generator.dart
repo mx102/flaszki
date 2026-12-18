@@ -124,17 +124,17 @@ ObstaclePass placeObstacles(int n, Level level, int mergeLowerBound) {
       drawn.add(switch (p.kind) {
         ObstacleKind.frozenFlask => FrozenFlask(
           k: k,
-          d: p.size,
+          d: p.durationOrCycle,
           flask: rng.nextInt(flasks),
         ),
         ObstacleKind.frozenColor => FrozenColor(
           k: k,
-          d: p.size,
+          d: p.durationOrCycle,
           color: colors[rng.nextInt(colors.length)],
         ),
         ObstacleKind.shuffle => Shuffle(
           k: k,
-          cycle: _cycle(rng, flasks, p.size),
+          cycle: _cycle(rng, flasks, p.durationOrCycle),
         ),
       });
     }

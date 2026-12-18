@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flaszki/app.dart';
+import 'package:flaszki/src/intro.dart';
 import 'package:flaszki/src/save/key_value_store.dart';
 import 'package:flaszki/src/save/save_store.dart';
 import 'package:flaszki/src/ui/color_fill.dart';
@@ -125,7 +126,8 @@ void main() {
   testWidgets('toggles keep the Hidden Layers intro "seen" flag', (
     tester,
   ) async {
-    SaveStore(disk).saveSettings(const Settings(hiddenIntroSeen: true));
+    SaveStore(disk)
+        .saveSettings(const Settings(introsSeen: {Intro.hiddenLayers}));
     await launch(tester);
     await openSheet(tester);
     await tester.tap(_sound);
@@ -133,7 +135,7 @@ void main() {
     await tester.tap(_patterns);
     await tester.pumpAndSettle();
     final seen = SaveStore(disk).initial.settings;
-    expect(seen.hiddenIntroSeen, isTrue);
+    expect(seen.introsSeen.contains(Intro.hiddenLayers), isTrue);
     expect(seen.sound, isFalse);
     expect(seen.colorblindPatterns, isTrue);
   });

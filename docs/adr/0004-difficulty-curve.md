@@ -34,4 +34,4 @@ status: accepted
 - **Duration** (Frozen Flask, Frozen Color): `D = min(6, 2 + t)`.
 - **Shuffle size**: `m = min(Flask count, 3 + 2t)`.
 - **Repeats**: from `t ≥ 2` (Level 310), Levels with `N % 10` in 6–9 get **2** Obstacles of the block's kind; otherwise 1. Never more than 2.
-- **Windows**: single Obstacle `0.2..0.6`; two Obstacles `0.1..0.35` then `0.55..0.85`, the second also after the first's release (`k₂ > k₁ + D`); Shuffle's second strike uses a fresh cycle. Measured `B − C` at Levels 250–849 is 23–41 on non-Breather configs, so a valid k₂ always exists (worst case `B − C` = 23, D = 6: k₁ ≤ 7, k₂ ∈ 14–18).
+- **Windows**: single Obstacle `0.2..0.6`; two Obstacles `0.1..0.35` then `0.55..0.85`, the second also after the first's release (`k₂ > k₁ + D`); Shuffle's second strike uses a fresh cycle. Measured `B − C` at Levels 250–849 is 23–41 on non-Breather configs, so a valid k₂ always exists (worst case `B − C` = 23, D = 6: k₁ ≤ 7, k₂ ∈ 14–18). Windows are stored as integer percents (20..60, 10..35, 55..85), not doubles, so the pass computes k bounds with integer arithmetic and draws the same k on every platform (AOT, wasm, dart2js).

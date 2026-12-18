@@ -80,9 +80,10 @@ class PlayController {
     if (isSolved || !state.isOnBoard(i)) return const Ignored();
     final sel = _selected;
     if (sel == null) {
+      // Frozen, even empty: rejected as a source (PRD v1.2 §3.1).
+      if (game.isSourceBlocked(i)) return RejectedFrozen(i);
       // Nothing to pour: not an invalid Pour target, so no shake (§4.2).
       if (state.flasks[i].isEmpty) return const Ignored();
-      if (game.isSourceBlocked(i)) return RejectedFrozen(i);
       _selected = i;
       return Selected(i);
     }

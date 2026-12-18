@@ -98,7 +98,7 @@ void main() {
     const second = (55, 85);
 
     List<(ObstacleKind, int, (int, int))> plan(int n) => [
-      for (final o in obstacles(n)) (o.kind, o.size, (o.lo, o.hi)),
+      for (final o in obstacles(n)) (o.kind, o.durationOrCycle, (o.lo, o.hi)),
     ];
 
     test('none below Level 250 and on Breathers', () {

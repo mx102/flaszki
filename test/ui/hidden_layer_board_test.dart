@@ -1,8 +1,8 @@
 // PRD v1.1 §4.1 / §4.2: the board draws the Game's Hidden Layers as smoke;
 // Restart brings the smoke back instantly and silently.
 import 'package:flaszki/src/audio/game_audio.dart';
+import 'package:flaszki/src/intro.dart';
 import 'package:flaszki/src/l10n.dart';
-import 'package:flaszki/src/ui/intro_banner.dart';
 import 'package:flaszki/src/ui/level_screen.dart';
 import 'package:flaszki/src/ui/style/flask_painter.dart';
 import 'package:flaszki_logic/flaszki_logic.dart';

@@ -84,15 +84,15 @@ class DeadEndChecker {
   /// Whether the Dead End banner should be shown for the current state.
   bool get showing => _showing;
 
-  /// The current state changed to [state]. Pass [afterPour] when [state]
-  /// follows the previous one by a Pour: a Pour from a Dead End always
+  /// The current state changed; [query] checks it. Pass [afterPour] when
+  /// it follows the previous one by a Pour: a Pour from a Dead End always
   /// leads to a Dead End, so a shown banner stays without a new check.
-  void stateChanged(DeadEndQuery state, {bool afterPour = false}) {
+  void stateChanged(DeadEndQuery query, {bool afterPour = false}) {
     if (_disposed) return;
     final gen = ++_generation;
     if (afterPour && _showing) return;
     _set(false);
-    _check(gen, state);
+    _check(gen, query);
   }
 
   /// Any player input (e.g. a select tap): postpones a check still waiting
@@ -127,7 +127,7 @@ class DeadEndChecker {
 
   bool _stale(int gen) => _disposed || gen != _generation;
 
-  Future<void> _check(int gen, DeadEndQuery state) async {
+  Future<void> _check(int gen, DeadEndQuery query) async {
     final reveal = _wait(revealDelay);
     bool dead;
     try {
@@ -137,7 +137,7 @@ class DeadEndChecker {
         await _wait(idleDelay);
         if (_stale(gen)) return;
       } while (inputs != _inputs);
-      dead = await _run(state);
+      dead = await _run(query);
       await reveal;
     } catch (_) {
       return; // A failed check is no hint.

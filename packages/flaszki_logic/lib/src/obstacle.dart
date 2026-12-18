@@ -1,6 +1,10 @@
 import 'board_state.dart';
 import 'level.dart';
 
+/// Kind of an Obstacle (PRD v1.2 §3); its [name] is the JSON `kind` tag
+/// (§8).
+enum ObstacleKind { frozenFlask, frozenColor, shuffle }
+
 /// An Obstacle of a Level (PRD v1.2 §2–3): strikes right after Pour #[k],
 /// stays active during Pours k+1 … k+[duration], and is released right after
 /// Pour #k+duration lands. Immutable; its runtime state is derived by `Game`
@@ -23,20 +27,20 @@ sealed class Obstacle {
       return i;
     }
 
-    switch (json['kind']) {
-      case 'frozenFlask':
+    switch (ObstacleKind.values.asNameMap()[json['kind']]) {
+      case ObstacleKind.frozenFlask:
         return FrozenFlask(
           k: k,
           d: _int(json['d'], min: 1),
           flask: flask(json['flask']),
         );
-      case 'frozenColor':
+      case ObstacleKind.frozenColor:
         final color = _int(json['color'], min: 0);
         if (!flasks.any((f) => f.layers.contains(color))) {
           throw FormatException('Obstacle: Color $color not in the Level');
         }
         return FrozenColor(k: k, d: _int(json['d'], min: 1), color: color);
-      case 'shuffle':
+      case ObstacleKind.shuffle:
         final cycle = json['cycle'];
         if (cycle is! List || cycle.length < 2) {
           throw FormatException('Obstacle: bad cycle $cycle');
@@ -46,7 +50,7 @@ sealed class Obstacle {
           throw FormatException('Obstacle: duplicate in cycle $cycle');
         }
         return Shuffle(k: k, cycle: parsed);
-      default:
+      case null:
         throw FormatException('Obstacle: unknown kind ${json['kind']}');
     }
   }
@@ -57,8 +61,8 @@ sealed class Obstacle {
   /// Pours it stays active for after the strike (0: released at the strike).
   int get duration;
 
-  /// Tag written as `kind` in JSON.
-  String get kind;
+  /// Its kind; `kind.name` is the JSON tag.
+  ObstacleKind get kind;
 
   /// While active: whether Flask [from] may not be poured out of.
   bool blocksSource(BoardState state, int from) => false;
@@ -78,21 +82,27 @@ sealed class Obstacle {
   }
 }
 
-/// Frozen Flask (PRD v1.2 §3.1): no Pour in or out of [flask] while active.
-/// Gone once [flask] is sealed; an emptied Flask stays frozen.
-final class FrozenFlask extends Obstacle {
-  const FrozenFlask({required super.k, required this.d, required this.flask});
+/// A Frozen kind (Frozen Flask, Frozen Color): active for [d] Pours after
+/// its strike.
+sealed class FrozenObstacle extends Obstacle {
+  const FrozenObstacle({required super.k, required this.d});
 
   final int d;
+
+  @override
+  int get duration => d;
+}
+
+/// Frozen Flask (PRD v1.2 §3.1): no Pour in or out of [flask] while active.
+/// Gone once [flask] is sealed; an emptied Flask stays frozen.
+final class FrozenFlask extends FrozenObstacle {
+  const FrozenFlask({required super.k, required super.d, required this.flask});
 
   /// Target, by index in the Level's starting Flasks (its identity).
   final int flask;
 
   @override
-  int get duration => d;
-
-  @override
-  String get kind => 'frozenFlask';
+  ObstacleKind get kind => ObstacleKind.frozenFlask;
 
   @override
   bool blocksSource(BoardState state, int from) => from == flask;
@@ -105,7 +115,7 @@ final class FrozenFlask extends Obstacle {
 
   @override
   Map<String, Object?> toJson() => {
-    'kind': kind,
+    'kind': kind.name,
     'k': k,
     'd': d,
     'flask': flask,
@@ -128,17 +138,13 @@ final class FrozenFlask extends Obstacle {
 /// Frozen Color (PRD v1.2 §3.2): no Pour may move a Layer of [color] while
 /// active. Gone once no Layer of [color] is left on the board (Hidden Layers
 /// included); a seal still happens.
-final class FrozenColor extends Obstacle {
-  const FrozenColor({required super.k, required this.d, required this.color});
+final class FrozenColor extends FrozenObstacle {
+  const FrozenColor({required super.k, required super.d, required this.color});
 
-  final int d;
   final int color;
 
   @override
-  int get duration => d;
-
-  @override
-  String get kind => 'frozenColor';
+  ObstacleKind get kind => ObstacleKind.frozenColor;
 
   /// A Pour moves the source's top Layers; a buried [color] restricts
   /// nothing. Pouring onto a frozen top needs a source of that Color, so
@@ -155,7 +161,7 @@ final class FrozenColor extends Obstacle {
 
   @override
   Map<String, Object?> toJson() => {
-    'kind': kind,
+    'kind': kind.name,
     'k': k,
     'd': d,
     'color': color,
@@ -189,7 +195,7 @@ final class Shuffle extends Obstacle {
   int get duration => 0;
 
   @override
-  String get kind => 'shuffle';
+  ObstacleKind get kind => ObstacleKind.shuffle;
 
   /// Flasks of [cycle] not sealed in [state], in cycle order.
   List<int> survivors(BoardState state) => [
@@ -201,7 +207,7 @@ final class Shuffle extends Obstacle {
   bool isGone(BoardState state) => survivors(state).length < 2;
 
   @override
-  Map<String, Object?> toJson() => {'kind': kind, 'k': k, 'cycle': cycle};
+  Map<String, Object?> toJson() => {'kind': kind.name, 'k': k, 'cycle': cycle};
 
   @override
   bool operator ==(Object other) =>

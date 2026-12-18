@@ -238,7 +238,6 @@ class ObstacleFx {
   void _show(List<ObstacleStatus> next, double now) {
     final prev = _shown;
     _shown = next;
-    var stepped = false;
     for (var i = 0; i < next.length && i < prev.length; i++) {
       final a = prev[i], b = next[i];
       if (a.phase == b.phase) continue;
@@ -247,27 +246,34 @@ class ObstacleFx {
         case (ObstaclePhase.pending, ObstaclePhase.active):
           _strike = (obstacle: o, at: now);
           _thaw = null;
-          stepped = true;
           _cue(ObstacleCueKind.strike, o);
         case (ObstaclePhase.pending, ObstaclePhase.released):
-          stepped = true;
           _cue(ObstacleCueKind.strike, o); // Shuffle
         case (ObstaclePhase.active, ObstaclePhase.released):
           _thaw = (obstacle: o, at: now);
-          stepped = true;
           _cue(ObstacleCueKind.release, o);
         case (_, ObstaclePhase.cancelled):
           if (a.phase == ObstaclePhase.active) _thaw = (obstacle: o, at: now);
           if (a.isLive) _fade = (status: a, at: now);
-          stepped = true;
           _cue(ObstacleCueKind.cancel, o);
         default:
           break;
       }
     }
+    // Warning: the pill shown reaches n = 1, by stepping or by taking over
+    // from a Countdown just released / Cancelled; not when its own strike
+    // leaves it at 1 (the strike cue plays). A Level starting at n = 1
+    // (k = 1) shows silently via [reset]: n starts there, never reaches it.
     final c = countdown;
-    if (!stepped && c != null && c.countdown == 1) {
-      _cue(ObstacleCueKind.warning, c.obstacle);
+    if (c != null && c.countdown == 1) {
+      final i = next.indexOf(c);
+      final was = i < prev.length ? prev[i] : null;
+      final struck =
+          was?.phase == ObstaclePhase.pending &&
+          c.phase == ObstaclePhase.active;
+      if (!struck && was?.countdown != 1) {
+        _cue(ObstacleCueKind.warning, c.obstacle);
+      }
     }
   }
 

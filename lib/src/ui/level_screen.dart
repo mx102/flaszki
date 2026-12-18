@@ -19,6 +19,7 @@ import 'bottom_bar.dart';
 import 'dead_end_banner.dart';
 import 'frozen_color_chip.dart';
 import 'goal_queue_strip.dart';
+import '../intro.dart';
 import 'intro_banner.dart';
 import 'restart_popup.dart';
 import 'style/style_a.dart';
@@ -237,14 +238,17 @@ class _LevelScreenState extends State<LevelScreen>
     return null;
   }
 
-  /// Hidden Layers': any Pour. An Obstacle's (PRD v1.2 §5.9): the first
-  /// Pour after its strike, or the one that Cancels it; not those before.
+  /// Hidden Layers': any Pour. An Obstacle kind's (PRD v1.2 §5.9): the
+  /// first Pour after any strike of it, or one that Cancels any of it; not
+  /// those before (a Level carries a single kind).
   bool _pourDismissesIntro(Game game) {
     final intro = _intro;
     if (intro == null || intro == Intro.hiddenLayers) return true;
-    final first = game.obstacles.first;
-    return game.pours.length > first.obstacle.k ||
-        first.phase == ObstaclePhase.cancelled;
+    return game.obstacles.any(
+      (s) =>
+          game.pours.length > s.obstacle.k ||
+          s.phase == ObstaclePhase.cancelled,
+    );
   }
 
   void _dismissIntro() {

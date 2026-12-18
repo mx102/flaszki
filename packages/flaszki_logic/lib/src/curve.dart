@@ -4,6 +4,7 @@
 library;
 
 import 'level.dart' show flaskCapacity;
+import 'obstacle.dart' show ObstacleKind;
 
 /// Shape of a Level before the deal.
 class LevelParams {
@@ -85,25 +86,22 @@ int hiddenLayers(int n) {
   return n % 5 == 0 ? (base + 1) ~/ 2 : base;
 }
 
-/// Kind of an Obstacle (PRD v1.2 §3).
-enum ObstacleKind { frozenFlask, frozenColor, shuffle }
-
 /// One Obstacle planned by [obstacles] before the Obstacle pass draws its
 /// target and strike Pour k.
 class ObstaclePlan {
-  const ObstaclePlan(this.kind, this.size, this.lo, this.hi);
+  const ObstaclePlan(this.kind, this.durationOrCycle, this.lo, this.hi);
 
   final ObstacleKind kind;
 
   /// Duration D (Frozen kinds) or cycle length m (Shuffle).
-  final int size;
+  final int durationOrCycle;
 
   /// Strike window as percent of the deal's `B − C` (integer, so the pass
   /// computes it exactly on every platform).
   final int lo, hi;
 
   @override
-  String toString() => 'ObstaclePlan($kind, $size, $lo%..$hi%)';
+  String toString() => 'ObstaclePlan($kind, $durationOrCycle, $lo%..$hi%)';
 }
 
 /// First Level with Obstacles.
@@ -117,8 +115,8 @@ const int firstObstacleLevel = 250;
 /// versioned Obstacle pass: any change bumps `obstacleVersion`.
 List<ObstaclePlan> obstacles(int n) {
   if (n < firstObstacleLevel || n % 5 == 0) return const [];
-  final kind = ObstacleKind.values[((n - 250) ~/ 10) % 3];
-  final t = (n - 250) ~/ 30;
+  final kind = ObstacleKind.values[((n - firstObstacleLevel) ~/ 10) % 3];
+  final t = (n - firstObstacleLevel) ~/ 30;
   final int size;
   if (kind == ObstacleKind.shuffle) {
     final flasks = curve(n).flaskCount;

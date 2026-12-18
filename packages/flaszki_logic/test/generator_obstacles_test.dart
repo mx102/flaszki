@@ -65,15 +65,15 @@ void main() {
         switch (o) {
           case FrozenFlask(:final d, :final flask):
             expect(p.kind, ObstacleKind.frozenFlask, reason: 'Level $n');
-            expect(d, p.size);
+            expect(d, p.durationOrCycle);
             expect(flask, inInclusiveRange(0, g.level.flasks.length - 1));
           case FrozenColor(:final d, :final color):
             expect(p.kind, ObstacleKind.frozenColor, reason: 'Level $n');
-            expect(d, p.size);
+            expect(d, p.durationOrCycle);
             expect(g.level.goalQueue, contains(color));
           case Shuffle(:final cycle):
             expect(p.kind, ObstacleKind.shuffle, reason: 'Level $n');
-            expect(cycle, hasLength(p.size));
+            expect(cycle, hasLength(p.durationOrCycle));
             expect(cycle.toSet(), hasLength(cycle.length));
             for (final f in cycle) {
               expect(f, inInclusiveRange(0, g.level.flasks.length - 1));

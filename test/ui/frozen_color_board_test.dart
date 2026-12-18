@@ -1,10 +1,10 @@
 // PRD v1.2 §5.1, 5.2, 5.4, 5.6–5.8, §7: a Frozen Color on screen (look
 // variant A, Rime + badge).
 import 'package:flaszki/src/audio/game_audio.dart';
+import 'package:flaszki/src/intro.dart';
 import 'package:flaszki/src/l10n.dart';
 import 'package:flaszki/src/ui/countdown_pill.dart';
 import 'package:flaszki/src/ui/frozen_color_chip.dart';
-import 'package:flaszki/src/ui/intro_banner.dart';
 import 'package:flaszki/src/ui/level_screen.dart';
 import 'package:flaszki/src/ui/shake.dart';
 import 'package:flaszki/src/ui/style/flask_painter.dart';

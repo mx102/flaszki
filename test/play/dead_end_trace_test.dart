@@ -201,7 +201,7 @@ void main() {
           case Truth.unknown:
             unknown++;
         }
-        kinds.add(level.obstacles.first.kind);
+        kinds.add(level.obstacles.first.kind.name);
         if (level.obstacles.length == 2) twoObstacles++;
       }
     }

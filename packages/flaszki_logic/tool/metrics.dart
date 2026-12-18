@@ -287,7 +287,7 @@ void _obstacles(List<(int, GeneratedLevel)> levels, bool perLevel) {
           [for (var i = 0; i < m.obstacles.length; i++) f(i, m.obstacles[i])]
               .join(', ');
       print(
-        '| $n | ${m.obstacles.first.kind} | ${each((_, o) => _target(o))} | '
+        '| $n | ${m.obstacles.first.kind.name} | ${each((_, o) => _target(o))} | '
         '${each((_, o) => '${o.k}')} | ${each((_, o) => '${_size(o)}')} | '
         '${m.lengthDelta ?? '–'} | ${each((i, _) => _cancel(m.cancelled[i]))} | '
         '${each((i, _) => '${m.survivors[i] ?? '–'}')} |',
@@ -309,7 +309,7 @@ void _obstacles(List<(int, GeneratedLevel)> levels, bool perLevel) {
   for (final r in rows) {
     groups
         .putIfAbsent(
-          '${r.$2.obstacles.first.kind} | ${_config(r.$1)}',
+          '${r.$2.obstacles.first.kind.name} | ${_config(r.$1)}',
           () => [],
         )
         .add(r);

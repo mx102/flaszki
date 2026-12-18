@@ -1,35 +1,16 @@
-import 'package:flaszki_logic/flaszki_logic.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../intro.dart';
 import '../l10n.dart';
 import 'style/style_a.dart';
 
-/// What a first-time explanation banner explains: Hidden Layers (PRD v1.1
-/// §4.4) or one Obstacle kind (PRD v1.2 §5.9). Each shows until dismissed
-/// once.
-enum Intro {
-  hiddenLayers('hidden'),
-  frozenFlask('frozen-flask'),
-  frozenColor('frozen-color'),
-  shuffle('shuffle');
-
-  const Intro(this.tag);
-
-  /// Widget key prefix: `<tag>-intro`, `<tag>-intro-ok`.
-  final String tag;
-
-  /// The intro for an Obstacle's kind.
-  static Intro of(Obstacle o) => switch (o) {
-    FrozenFlask() => frozenFlask,
-    FrozenColor() => frozenColor,
-    Shuffle() => shuffle,
-  };
-
+/// The banner copy of an [Intro].
+extension IntroText on Intro {
   String text(AppLocalizations l10n) => switch (this) {
-    hiddenLayers => l10n.hiddenIntro,
-    frozenFlask => l10n.frozenFlaskIntro,
-    frozenColor => l10n.frozenColorIntro,
-    shuffle => l10n.shuffleIntro,
+    Intro.hiddenLayers => l10n.hiddenIntro,
+    Intro.frozenFlask => l10n.frozenFlaskIntro,
+    Intro.frozenColor => l10n.frozenColorIntro,
+    Intro.shuffle => l10n.shuffleIntro,
   };
 }
 

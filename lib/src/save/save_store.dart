@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'package:flaszki_logic/flaszki_logic.dart';
 import 'package:flutter/foundation.dart';
 
+import '../intro.dart';
 import 'crc32.dart';
 import 'key_value_store.dart';
 
 /// Player settings (PRD §4.6, §7). `music`/`haptics` reserved;
-/// [hiddenIntroSeen] is the v1.1 first-time explanation flag (§4.4, §6);
-/// the `*IntroSeen` Obstacle flags are v1.2's (PRD v1.2 §5.9, §8).
+/// [introsSeen]: first-time explanations dismissed, each stored as its own
+/// `settings` flag ([Intro.seenKey]): v1.1's Hidden Layers one (§4.4, §6),
+/// v1.2's per Obstacle kind (PRD v1.2 §5.9, §8).
 @immutable
 class Settings {
   const Settings({
@@ -16,10 +18,7 @@ class Settings {
     this.sound = true,
     this.music = false,
     this.haptics = false,
-    this.hiddenIntroSeen = false,
-    this.frozenFlaskIntroSeen = false,
-    this.frozenColorIntroSeen = false,
-    this.shuffleIntroSeen = false,
+    this.introsSeen = const {},
   });
 
   /// Missing fields take their defaults; a wrong type throws
@@ -36,16 +35,10 @@ class Settings {
       sound: flag('sound', d.sound),
       music: flag('music', d.music),
       haptics: flag('haptics', d.haptics),
-      hiddenIntroSeen: flag('hiddenIntroSeen', d.hiddenIntroSeen),
-      frozenFlaskIntroSeen: flag(
-        'frozenFlaskIntroSeen',
-        d.frozenFlaskIntroSeen,
-      ),
-      frozenColorIntroSeen: flag(
-        'frozenColorIntroSeen',
-        d.frozenColorIntroSeen,
-      ),
-      shuffleIntroSeen: flag('shuffleIntroSeen', d.shuffleIntroSeen),
+      introsSeen: {
+        for (final i in Intro.values)
+          if (flag(i.seenKey, false)) i,
+      },
     );
   }
 
@@ -54,32 +47,29 @@ class Settings {
   final bool music;
   final bool haptics;
 
-  /// The Hidden Layers explanation banner was dismissed; never shown again.
-  final bool hiddenIntroSeen;
-
-  /// The explanation banner of that Obstacle kind was dismissed.
-  final bool frozenFlaskIntroSeen;
-  final bool frozenColorIntroSeen;
-  final bool shuffleIntroSeen;
+  /// The explanation banners dismissed; never shown again.
+  final Set<Intro> introsSeen;
 
   Settings copyWith({
     bool? colorblindPatterns,
     bool? sound,
     bool? music,
     bool? haptics,
-    bool? hiddenIntroSeen,
-    bool? frozenFlaskIntroSeen,
-    bool? frozenColorIntroSeen,
-    bool? shuffleIntroSeen,
   }) => Settings(
     colorblindPatterns: colorblindPatterns ?? this.colorblindPatterns,
     sound: sound ?? this.sound,
     music: music ?? this.music,
     haptics: haptics ?? this.haptics,
-    hiddenIntroSeen: hiddenIntroSeen ?? this.hiddenIntroSeen,
-    frozenFlaskIntroSeen: frozenFlaskIntroSeen ?? this.frozenFlaskIntroSeen,
-    frozenColorIntroSeen: frozenColorIntroSeen ?? this.frozenColorIntroSeen,
-    shuffleIntroSeen: shuffleIntroSeen ?? this.shuffleIntroSeen,
+    introsSeen: introsSeen,
+  );
+
+  /// With [intro] marked dismissed.
+  Settings withIntroSeen(Intro intro) => Settings(
+    colorblindPatterns: colorblindPatterns,
+    sound: sound,
+    music: music,
+    haptics: haptics,
+    introsSeen: {...introsSeen, intro},
   );
 
   Map<String, Object?> toJson() => {
@@ -87,10 +77,7 @@ class Settings {
     'sound': sound,
     'music': music,
     'haptics': haptics,
-    'hiddenIntroSeen': hiddenIntroSeen,
-    'frozenFlaskIntroSeen': frozenFlaskIntroSeen,
-    'frozenColorIntroSeen': frozenColorIntroSeen,
-    'shuffleIntroSeen': shuffleIntroSeen,
+    for (final i in Intro.values) i.seenKey: introsSeen.contains(i),
   };
 
   @override
@@ -100,10 +87,7 @@ class Settings {
       other.sound == sound &&
       other.music == music &&
       other.haptics == haptics &&
-      other.hiddenIntroSeen == hiddenIntroSeen &&
-      other.frozenFlaskIntroSeen == frozenFlaskIntroSeen &&
-      other.frozenColorIntroSeen == frozenColorIntroSeen &&
-      other.shuffleIntroSeen == shuffleIntroSeen;
+      setEquals(other.introsSeen, introsSeen);
 
   @override
   int get hashCode => Object.hash(
@@ -111,10 +95,7 @@ class Settings {
     sound,
     music,
     haptics,
-    hiddenIntroSeen,
-    frozenFlaskIntroSeen,
-    frozenColorIntroSeen,
-    shuffleIntroSeen,
+    Object.hashAllUnordered(introsSeen),
   );
 }
 

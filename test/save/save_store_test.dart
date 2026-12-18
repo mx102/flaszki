@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flaszki/src/intro.dart';
 import 'package:flaszki/src/save/crc32.dart';
 import 'package:flaszki/src/save/key_value_store.dart';
 import 'package:flaszki/src/save/save_store.dart';
@@ -117,29 +118,44 @@ void main() {
   );
 
   test('Hidden Layers intro "seen" flag: default false, persists', () {
-    expect(const Settings().hiddenIntroSeen, isFalse);
-    expect(Settings.fromJson(const {}).hiddenIntroSeen, isFalse);
-    const seen = Settings(hiddenIntroSeen: true);
+    expect(const Settings().introsSeen.contains(Intro.hiddenLayers), isFalse);
+    expect(
+      Settings.fromJson(const {}).introsSeen.contains(Intro.hiddenLayers),
+      isFalse,
+    );
+    const seen = Settings(introsSeen: {Intro.hiddenLayers});
     launch().saveSettings(seen);
-    expect(launch().initial.settings.hiddenIntroSeen, isTrue);
+    expect(
+      launch().initial.settings.introsSeen.contains(Intro.hiddenLayers),
+      isTrue,
+    );
     expect(seen, isNot(const Settings()));
+  });
+
+  test('"seen" flags keep their v1.1 / v1.2 JSON keys and order', () {
+    expect(
+      jsonEncode(const Settings(introsSeen: {Intro.frozenColor}).toJson()),
+      '{"colorblindPatterns":false,"sound":true,"music":false,'
+      '"haptics":false,"hiddenIntroSeen":false,"frozenFlaskIntroSeen":false,'
+      '"frozenColorIntroSeen":true,"shuffleIntroSeen":false}',
+    );
   });
 
   test('Obstacle intro "seen" flags: default false when missing, persist, '
       'settings stay schemaVersion 2', () {
     const none = Settings();
-    expect(none.frozenFlaskIntroSeen, isFalse);
-    expect(none.frozenColorIntroSeen, isFalse);
-    expect(none.shuffleIntroSeen, isFalse);
+    expect(none.introsSeen.contains(Intro.frozenFlask), isFalse);
+    expect(none.introsSeen.contains(Intro.frozenColor), isFalse);
+    expect(none.introsSeen.contains(Intro.shuffle), isFalse);
     // A v1.1 settings blob has none of them.
     expect(
       Settings.fromJson(const {'hiddenIntroSeen': true}),
-      const Settings(hiddenIntroSeen: true),
+      const Settings(introsSeen: {Intro.hiddenLayers}),
     );
     for (final seen in const [
-      Settings(frozenFlaskIntroSeen: true),
-      Settings(frozenColorIntroSeen: true),
-      Settings(shuffleIntroSeen: true),
+      Settings(introsSeen: {Intro.frozenFlask}),
+      Settings(introsSeen: {Intro.frozenColor}),
+      Settings(introsSeen: {Intro.shuffle}),
     ]) {
       disk = MemoryStore();
       expect(seen, isNot(none));
@@ -419,7 +435,10 @@ void main() {
 
     test('a v1.1 save mid-Level at L250 loads without loss, '
         'Obstacle-free', () {
-      const custom = Settings(colorblindPatterns: true, hiddenIntroSeen: true);
+      const custom = Settings(
+        colorblindPatterns: true,
+        introsSeen: {Intro.hiddenLayers},
+      );
       final game = Game(board(const []))..pour(0, 2);
       // Exactly what v1.1 wrote: schemaVersion 2 everywhere.
       put('progress', 2, {'levelNumber': 250});

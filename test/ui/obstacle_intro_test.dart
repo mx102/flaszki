@@ -1,5 +1,6 @@
 // PRD v1.2 §5.9: first-time explanation per Obstacle kind.
 import 'package:flaszki/app.dart';
+import 'package:flaszki/src/intro.dart';
 import 'package:flaszki/src/save/key_value_store.dart';
 import 'package:flaszki/src/save/save_store.dart';
 import 'package:flaszki_logic/flaszki_logic.dart';
@@ -41,6 +42,22 @@ final _cancelledBeforeStrike = Level(
   obstacles: const [FrozenColor(k: 2, d: 2, color: 0)],
 );
 
+/// Two Frozen Flasks; Pour #1 (1→0) seals Flask 0, Cancelling the second
+/// before the first strikes.
+final _secondCancelledFirst = Level(
+  flasks: [
+    Flask([0, 0, 0]),
+    Flask([1, 1, 1, 0]),
+    Flask([1]),
+    Flask([]),
+  ],
+  goalQueue: [0, 1],
+  obstacles: const [
+    FrozenFlask(k: 3, d: 1, flask: 3),
+    FrozenFlask(k: 6, d: 1, flask: 0),
+  ],
+);
+
 Finder _intro(String kind) => find.byKey(ValueKey('$kind-intro'));
 Finder _ok(String kind) => find.byKey(ValueKey('$kind-intro-ok'));
 final _anyIntro = find.byWidgetPredicate(
@@ -76,9 +93,9 @@ final _levels = {
 };
 
 bool _seen(Settings s, String kind) => switch (kind) {
-  'frozen-flask' => s.frozenFlaskIntroSeen,
-  'frozen-color' => s.frozenColorIntroSeen,
-  'shuffle' => s.shuffleIntroSeen,
+  'frozen-flask' => s.introsSeen.contains(Intro.frozenFlask),
+  'frozen-color' => s.introsSeen.contains(Intro.frozenColor),
+  'shuffle' => s.introsSeen.contains(Intro.shuffle),
   _ => throw ArgumentError(kind),
 };
 
@@ -168,7 +185,7 @@ void main() {
         for (final k in _levels.keys) {
           expect(_seen(s, k), k == kind, reason: k);
         }
-        expect(s.hiddenIntroSeen, isFalse);
+        expect(s.introsSeen.contains(Intro.hiddenLayers), isFalse);
 
         await launch(tester, _levels[kind]!);
         expect(_intro(kind), findsNothing);
@@ -193,7 +210,7 @@ void main() {
     await pour(tester, 0, 2);
     await launch(tester, _frozenFlask);
     expect(_intro('frozen-flask'), findsOneWidget);
-    expect(saved().frozenFlaskIntroSeen, isFalse);
+    expect(saved().introsSeen.contains(Intro.frozenFlask), isFalse);
 
     await tester.tap(find.byKey(const ValueKey('restart')));
     await tester.pumpAndSettle();
@@ -203,7 +220,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(_intro('frozen-flask'), findsOneWidget);
-    expect(saved().frozenFlaskIntroSeen, isFalse);
+    expect(saved().introsSeen.contains(Intro.frozenFlask), isFalse);
   });
 
   testWidgets('the Obstacle being Cancelled dismisses it', (tester) async {
@@ -211,6 +228,15 @@ void main() {
     expect(_intro('frozen-color'), findsOneWidget);
     await pour(tester, 1, 0); // seals Color 0 → Cancelled
     expect(_intro('frozen-color'), findsNothing);
-    expect(saved().frozenColorIntroSeen, isTrue);
+    expect(saved().introsSeen.contains(Intro.frozenColor), isTrue);
+  });
+  testWidgets('any Obstacle of the kind being Cancelled dismisses it', (
+    tester,
+  ) async {
+    await launch(tester, _secondCancelledFirst);
+    expect(_intro('frozen-flask'), findsOneWidget);
+    await pour(tester, 1, 0); // seals Flask 0 → second Cancelled
+    expect(_intro('frozen-flask'), findsNothing);
+    expect(saved().introsSeen.contains(Intro.frozenFlask), isTrue);
   });
 }

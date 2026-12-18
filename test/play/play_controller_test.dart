@@ -131,6 +131,26 @@ void main() {
       expect(c.selected, isNull);
     });
 
+    test('an empty frozen Flask tapped as the source is a frozen reject', () {
+      final level = frozen();
+      final e = PlayController(
+        Game(
+          Level(
+            flasks: level.flasks,
+            goalQueue: level.goalQueue,
+            obstacles: [const FrozenFlask(k: 1, d: 2, flask: 3)],
+          ),
+        ),
+      );
+      e.tapFlask(0);
+      e.tapFlask(2); // Pour #1: strike, Flask 3 frozen and empty
+      expect(
+        e.tapFlask(3),
+        isA<RejectedFrozen>().having((r) => r.flask, 'flask', 3),
+      );
+      expect(e.selected, isNull);
+    });
+
     test('choosing the frozen Flask as target is a frozen reject and '
         'clears the selection', () {
       c.tapFlask(1); // top a
