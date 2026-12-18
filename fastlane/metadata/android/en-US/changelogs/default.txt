@@ -1,3 +1,2 @@
-New: Hidden Layers. Some layers start hidden under smoke, marked "?", and are revealed once they reach the top or you pour them.
-Restart now asks before resetting the level.
-Visual fixes.
+New past level 250: Obstacles. A countdown warns of a Frozen Flask (no pouring in or out), a Frozen Color (it can't be poured) or a Shuffle (some flasks swap places, contents stay).
+Every level is still solvable; Undo and Restart work as before.
