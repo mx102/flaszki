@@ -4,6 +4,7 @@ import 'package:flaszki/src/audio/game_audio.dart';
 import 'package:flaszki/src/l10n.dart';
 import 'package:flaszki/src/ui/countdown_pill.dart';
 import 'package:flaszki/src/ui/frozen_color_chip.dart';
+import 'package:flaszki/src/ui/intro_banner.dart';
 import 'package:flaszki/src/ui/level_screen.dart';
 import 'package:flaszki/src/ui/shake.dart';
 import 'package:flaszki/src/ui/style/flask_painter.dart';
@@ -65,7 +66,7 @@ Future<FakeAudioOut> _pump(WidgetTester tester, {Level? level}) async {
         ),
         deadEndRunner: (q) => SynchronousFuture(q.isDeadEnd),
         audio: GameAudio(out, enabled: () => true, seed: 1),
-        hiddenIntroSeen: true,
+        introsSeen: Intro.values.toSet(),
       ),
     ),
   );

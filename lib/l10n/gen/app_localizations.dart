@@ -194,6 +194,24 @@ abstract class AppLocalizations {
   /// **'? hides a Color. It shows once it reaches the top.'**
   String get hiddenIntro;
 
+  /// First-time explanation banner on the first Level with a Frozen Flask Obstacle (❄ = its Countdown pill).
+  ///
+  /// In en, this message translates to:
+  /// **'At 0, the Flask marked ❄ freezes: nothing pours in or out for a few Pours.'**
+  String get frozenFlaskIntro;
+
+  /// First-time explanation banner on the first Level with a Frozen Color Obstacle (❄ = its Countdown pill).
+  ///
+  /// In en, this message translates to:
+  /// **'At 0, the Color marked ❄ freezes: it can\'t be poured for a few Pours.'**
+  String get frozenColorIntro;
+
+  /// First-time explanation banner on the first Level with a Shuffle Obstacle (⇄ = its Countdown pill).
+  ///
+  /// In en, this message translates to:
+  /// **'At 0 on ⇄, some Flasks swap places. What\'s inside stays.'**
+  String get shuffleIntro;
+
   /// Dismisses the first-time explanation banner.
   ///
   /// In en, this message translates to:

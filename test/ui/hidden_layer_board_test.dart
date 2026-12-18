@@ -2,6 +2,7 @@
 // Restart brings the smoke back instantly and silently.
 import 'package:flaszki/src/audio/game_audio.dart';
 import 'package:flaszki/src/l10n.dart';
+import 'package:flaszki/src/ui/intro_banner.dart';
 import 'package:flaszki/src/ui/level_screen.dart';
 import 'package:flaszki/src/ui/style/flask_painter.dart';
 import 'package:flaszki_logic/flaszki_logic.dart';
@@ -64,7 +65,7 @@ Future<FakeAudioOut> _pump(
         ),
         deadEndRunner: (q) => SynchronousFuture(q.isDeadEnd),
         audio: GameAudio(out, enabled: () => true, seed: 1),
-        hiddenIntroSeen: true,
+        introsSeen: Intro.values.toSet(),
         smokeDrift: smokeDrift,
       ),
     ),

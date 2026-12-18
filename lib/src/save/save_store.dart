@@ -7,7 +7,8 @@ import 'crc32.dart';
 import 'key_value_store.dart';
 
 /// Player settings (PRD §4.6, §7). `music`/`haptics` reserved;
-/// [hiddenIntroSeen] is the v1.1 first-time explanation flag (§4.4, §6).
+/// [hiddenIntroSeen] is the v1.1 first-time explanation flag (§4.4, §6);
+/// the `*IntroSeen` Obstacle flags are v1.2's (PRD v1.2 §5.9, §8).
 @immutable
 class Settings {
   const Settings({
@@ -16,6 +17,9 @@ class Settings {
     this.music = false,
     this.haptics = false,
     this.hiddenIntroSeen = false,
+    this.frozenFlaskIntroSeen = false,
+    this.frozenColorIntroSeen = false,
+    this.shuffleIntroSeen = false,
   });
 
   /// Missing fields take their defaults; a wrong type throws
@@ -33,6 +37,15 @@ class Settings {
       music: flag('music', d.music),
       haptics: flag('haptics', d.haptics),
       hiddenIntroSeen: flag('hiddenIntroSeen', d.hiddenIntroSeen),
+      frozenFlaskIntroSeen: flag(
+        'frozenFlaskIntroSeen',
+        d.frozenFlaskIntroSeen,
+      ),
+      frozenColorIntroSeen: flag(
+        'frozenColorIntroSeen',
+        d.frozenColorIntroSeen,
+      ),
+      shuffleIntroSeen: flag('shuffleIntroSeen', d.shuffleIntroSeen),
     );
   }
 
@@ -44,18 +57,29 @@ class Settings {
   /// The Hidden Layers explanation banner was dismissed; never shown again.
   final bool hiddenIntroSeen;
 
+  /// The explanation banner of that Obstacle kind was dismissed.
+  final bool frozenFlaskIntroSeen;
+  final bool frozenColorIntroSeen;
+  final bool shuffleIntroSeen;
+
   Settings copyWith({
     bool? colorblindPatterns,
     bool? sound,
     bool? music,
     bool? haptics,
     bool? hiddenIntroSeen,
+    bool? frozenFlaskIntroSeen,
+    bool? frozenColorIntroSeen,
+    bool? shuffleIntroSeen,
   }) => Settings(
     colorblindPatterns: colorblindPatterns ?? this.colorblindPatterns,
     sound: sound ?? this.sound,
     music: music ?? this.music,
     haptics: haptics ?? this.haptics,
     hiddenIntroSeen: hiddenIntroSeen ?? this.hiddenIntroSeen,
+    frozenFlaskIntroSeen: frozenFlaskIntroSeen ?? this.frozenFlaskIntroSeen,
+    frozenColorIntroSeen: frozenColorIntroSeen ?? this.frozenColorIntroSeen,
+    shuffleIntroSeen: shuffleIntroSeen ?? this.shuffleIntroSeen,
   );
 
   Map<String, Object?> toJson() => {
@@ -64,6 +88,9 @@ class Settings {
     'music': music,
     'haptics': haptics,
     'hiddenIntroSeen': hiddenIntroSeen,
+    'frozenFlaskIntroSeen': frozenFlaskIntroSeen,
+    'frozenColorIntroSeen': frozenColorIntroSeen,
+    'shuffleIntroSeen': shuffleIntroSeen,
   };
 
   @override
@@ -73,11 +100,22 @@ class Settings {
       other.sound == sound &&
       other.music == music &&
       other.haptics == haptics &&
-      other.hiddenIntroSeen == hiddenIntroSeen;
+      other.hiddenIntroSeen == hiddenIntroSeen &&
+      other.frozenFlaskIntroSeen == frozenFlaskIntroSeen &&
+      other.frozenColorIntroSeen == frozenColorIntroSeen &&
+      other.shuffleIntroSeen == shuffleIntroSeen;
 
   @override
-  int get hashCode =>
-      Object.hash(colorblindPatterns, sound, music, haptics, hiddenIntroSeen);
+  int get hashCode => Object.hash(
+    colorblindPatterns,
+    sound,
+    music,
+    haptics,
+    hiddenIntroSeen,
+    frozenFlaskIntroSeen,
+    frozenColorIntroSeen,
+    shuffleIntroSeen,
+  );
 }
 
 /// What the app resumes into.

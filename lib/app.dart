@@ -8,6 +8,7 @@ import 'src/play/level_sequencer.dart';
 import 'src/l10n.dart';
 import 'src/save/save_store.dart';
 import 'src/ui/color_fill.dart';
+import 'src/ui/intro_banner.dart';
 import 'src/ui/level_screen.dart';
 import 'src/ui/settings_sheet.dart';
 import 'src/ui/style/backdrop_painter.dart';
@@ -149,9 +150,9 @@ class _FlaszkiAppState extends State<FlaszkiApp> {
                 audio: _audio,
                 smokeDrift: widget.smokeDrift,
                 warningPulse: widget.warningPulse,
-                hiddenIntroSeen: _settings.value.hiddenIntroSeen,
-                onHiddenIntroDismissed: () => _settings.value = _settings.value
-                    .copyWith(hiddenIntroSeen: true),
+                introsSeen: _introsSeen(_settings.value),
+                onIntroDismissed: (i) =>
+                    _settings.value = _withIntroSeen(_settings.value, i),
               ),
             ),
           ),
@@ -160,3 +161,18 @@ class _FlaszkiAppState extends State<FlaszkiApp> {
     ),
   );
 }
+
+/// The first-time explanations [s] marks as dismissed.
+Set<Intro> _introsSeen(Settings s) => {
+  if (s.hiddenIntroSeen) Intro.hiddenLayers,
+  if (s.frozenFlaskIntroSeen) Intro.frozenFlask,
+  if (s.frozenColorIntroSeen) Intro.frozenColor,
+  if (s.shuffleIntroSeen) Intro.shuffle,
+};
+
+Settings _withIntroSeen(Settings s, Intro i) => switch (i) {
+  Intro.hiddenLayers => s.copyWith(hiddenIntroSeen: true),
+  Intro.frozenFlask => s.copyWith(frozenFlaskIntroSeen: true),
+  Intro.frozenColor => s.copyWith(frozenColorIntroSeen: true),
+  Intro.shuffle => s.copyWith(shuffleIntroSeen: true),
+};
