@@ -63,7 +63,7 @@ Future<FakeAudioOut> _pump(WidgetTester tester, {Level? level}) async {
             report: const SolveReport(Solvability.solvable, 0, 0, null),
           ),
         ),
-        deadEndRunner: (s) => SynchronousFuture(isDeadEnd(s)),
+        deadEndRunner: (q) => SynchronousFuture(q.isDeadEnd),
         audio: GameAudio(out, enabled: () => true, seed: 1),
         hiddenIntroSeen: true,
       ),
