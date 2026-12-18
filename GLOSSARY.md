@@ -27,17 +27,21 @@ A Color may appear in the Goal Queue more than once. Only the next 4 entries are
 
 **Solved**: a Level whose Goal Queue is empty.
 
-**Dead End**: a state from which the Level can no longer be Solved, judged by the real Colors, including those of Hidden Layers. Not a loss; the player can Undo or Restart.
+**Dead End**: a state from which the Level can no longer be Solved, judged by the real Colors, including those of Hidden Layers, and by the Level's Obstacles, including those still to strike. Being stuck while an Obstacle is active is a Dead End: Pours are the only clock, so nothing thaws on its own. Not a loss; the player can Undo or Restart.
 
 **Forced Guess**: a state where no Pour is sure to avoid a Dead End given only what the player can see; any choice depends on the Colors of Hidden Layers. Allowed: a Level only promises to be solvable with full knowledge.
 
 **Breather**: a Level deliberately easier than the Levels around it; a rest in the ramp of difficulty.
 
-**Obstacle**: a restriction or disturbance that strikes mid-Level at a Pour fixed by the Level. At most one kind of Obstacle per Level. Never makes a Level unsolvable with full knowledge. Its state follows from the Pours made, so Undo rewinds it.
+**Obstacle**: a restriction or disturbance that strikes mid-Level, right after a Pour fixed by the Level, and stays active for a number of Pours. Its kind and target (a Flask or a Color, if any) are fixed by the Level and shown from the start. At most one kind of Obstacle per Level, and at most one active at a time. Never makes a Level unsolvable with full knowledge. Never reveals or hides a Layer. Its state follows from the Pours made, so Undo rewinds it.
 _Avoid_: hazard, trap, blocker
 
-**Frozen Flask**: an Obstacle; one Flask is frozen for a number of Pours.
+**Countdown**: the number of Pours left until an Obstacle strikes, then, once it is active, until it is released. Shown on the Obstacle's target; the last Pour before a strike is the warning.
 
-**Frozen Color**: an Obstacle; one Color is frozen for a number of Pours.
+**Cancelled Obstacle**: an Obstacle whose target has left the board for good before or while it is active; it no longer strikes or restricts.
 
-**Shuffle**: an Obstacle; Flasks swap places on the board, keeping their Layers. Changes only positions, never contents.
+**Frozen Flask**: an Obstacle; one Flask is frozen for a number of Pours: no Pour may go out of it or into it. A frozen Completed Flask still seals when its Color reaches the head of the Goal Queue, which cancels the Obstacle; a frozen Flask that is merely empty stays frozen.
+
+**Frozen Color**: an Obstacle; one Color is frozen for a number of Pours: no Pour may move a Layer of that Color. Its Layers buried under other Colors restrict nothing. A Completed Flask of that Color still seals when its Color reaches the head of the Goal Queue; the Obstacle is cancelled once no Layer of the Color is left on the board.
+
+**Shuffle**: an Obstacle; Flasks swap places on the board, keeping their Layers. Changes only positions, never contents, so a Flask stays the same Flask wherever it stands. Has no target and no active span: it strikes once and the new positions stay. Undo across the strike moves the Flasks back.
