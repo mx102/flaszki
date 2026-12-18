@@ -99,8 +99,9 @@ const progressKey = 'progress';
 const levelKey = 'level';
 const settingsKey = 'settings';
 
-/// Current `schemaVersion` per key.
-const schemaVersions = {progressKey: 2, levelKey: 2, settingsKey: 2};
+/// Current `schemaVersion` per key. `level` v3 (v1.2) may carry Obstacles
+/// in its snapshot; a downgraded v1.1 treats it as newer → Level N fresh.
+const schemaVersions = {progressKey: 2, levelKey: 3, settingsKey: 2};
 
 /// From this `schemaVersion` on, a key is stored as
 /// `{"schemaVersion":v,"checksum":"<8 hex>","data":{…}}` (ADR 0005 v1.1);
@@ -116,10 +117,11 @@ Map<String, Object?> _fieldsUnchanged(Map<String, Object?> fields) => fields;
 
 /// Per key, `{v: step v→v+1}`. Bump [schemaVersions] and add a step here
 /// whenever a key's shape changes; migrations run one version at a time.
-/// v1→v2 only moves the fields into `data` (the envelope does that).
+/// v1→v2 only moves the fields into `data` (the envelope does that);
+/// `level` v2→v3 keeps its fields (a v2 snapshot has no `obstacles`).
 const Map<String, Map<int, Migration>> saveMigrations = {
   progressKey: {1: _fieldsUnchanged},
-  levelKey: {1: _fieldsUnchanged},
+  levelKey: {1: _fieldsUnchanged, 2: _fieldsUnchanged},
   settingsKey: {1: _fieldsUnchanged},
 };
 

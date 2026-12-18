@@ -125,7 +125,9 @@ final class FrozenFlask extends Obstacle {
   String toString() => 'FrozenFlask(k: $k, d: $d, flask: $flask)';
 }
 
-/// Frozen Color (PRD v1.2 §3.2). Rules: flaszki#82.
+/// Frozen Color (PRD v1.2 §3.2): no Pour may move a Layer of [color] while
+/// active. Gone once no Layer of [color] is left on the board (Hidden Layers
+/// included); a seal still happens.
 final class FrozenColor extends Obstacle {
   const FrozenColor({required super.k, required this.d, required this.color});
 
@@ -137,6 +139,19 @@ final class FrozenColor extends Obstacle {
 
   @override
   String get kind => 'frozenColor';
+
+  /// A Pour moves the source's top Layers; a buried [color] restricts
+  /// nothing. Pouring onto a frozen top needs a source of that Color, so
+  /// the target needs no rule of its own.
+  @override
+  bool blocksSource(BoardState state, int from) =>
+      state.flasks[from].topColor == color;
+
+  /// Sealed Flasks keep their content but are off the board; Hidden Layers
+  /// hold their true Color in [state].
+  @override
+  bool isGone(BoardState state) => !Iterable.generate(state.flasks.length)
+      .any((i) => state.isOnBoard(i) && state.flasks[i].layers.contains(color));
 
   @override
   Map<String, Object?> toJson() => {
@@ -160,8 +175,9 @@ final class FrozenColor extends Obstacle {
   String toString() => 'FrozenColor(k: $k, d: $d, color: $color)';
 }
 
-/// Shuffle (PRD v1.2 §3.3): no active span, released at its strike. Rules:
-/// flaszki#83.
+/// Shuffle (PRD v1.2 §3.3): no active span, released at its strike, when
+/// each survivor of [cycle] takes the slot of the next one (`Game.slots`).
+/// Gone once fewer than 2 survivors are left.
 final class Shuffle extends Obstacle {
   Shuffle({required super.k, required Iterable<int> cycle})
     : cycle = List.unmodifiable(cycle);
@@ -174,6 +190,15 @@ final class Shuffle extends Obstacle {
 
   @override
   String get kind => 'shuffle';
+
+  /// Flasks of [cycle] not sealed in [state], in cycle order.
+  List<int> survivors(BoardState state) => [
+    for (final f in cycle)
+      if (!state.sealed.contains(f)) f,
+  ];
+
+  @override
+  bool isGone(BoardState state) => survivors(state).length < 2;
 
   @override
   Map<String, Object?> toJson() => {'kind': kind, 'k': k, 'cycle': cycle};
