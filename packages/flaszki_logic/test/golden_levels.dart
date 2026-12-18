@@ -1,8 +1,9 @@
-/// Golden fingerprints of Levels 1–100 for the current `generatorVersion`
-/// and of Hidden Layer positions for Levels 100–200 for the current
-/// `hiddenLayerVersion` (ADR 0002). Shared by `golden_test.dart` (VM,
+/// Golden fingerprints of Levels 1–100 for the current `generatorVersion`,
+/// of Hidden Layer positions for Levels 100–200 for the current
+/// `hiddenLayerVersion`, and of Obstacle schedules for Levels 250–350 for
+/// the current `obstacleVersion` (ADR 0002). Shared by `golden_test.dart` (VM,
 /// dart2js, dart2wasm) and `tool/golden.dart` (AOT; `--print` regenerates
-/// both tables).
+/// all tables).
 library;
 
 import 'package:flaszki_logic/flaszki_logic.dart';
@@ -33,6 +34,34 @@ int hiddenHash(Level level) {
   for (final (f, l) in level.hidden) {
     add(f);
     add(l);
+  }
+  return h;
+}
+
+/// FNV-1a-style 32-bit fingerprint of a Level's Obstacle schedule,
+/// platform-stable (uint32 ops via [mul32] only).
+int obstacleHash(Level level) {
+  var h = 0x811c9dc5;
+  void add(int x) => h = mul32(h ^ x, 0x01000193);
+  add(0x400 + level.obstacles.length);
+  for (final o in level.obstacles) {
+    switch (o) {
+      case FrozenFlask(:final k, :final d, :final flask):
+        add(1);
+        add(k);
+        add(d);
+        add(flask);
+      case FrozenColor(:final k, :final d, :final color):
+        add(2);
+        add(k);
+        add(d);
+        add(color);
+      case Shuffle(:final k, :final cycle):
+        add(3);
+        add(k);
+        add(0x500 + cycle.length);
+        cycle.forEach(add);
+    }
   }
   return h;
 }
@@ -248,4 +277,110 @@ const List<int> goldenHiddenHashes = [
   0xa000e17e, // 198
   0x6fe30265, // 199
   0x6b25107d, // 200
+];
+
+/// `goldenObstacleHashes[n - 250]` = `obstacleHash(generate(n).level)`.
+const int goldenObstacleVersion = 1;
+const List<int> goldenObstacleHashes = [
+  0x0506111f, // 250
+  0xa53f1bd0, // 251
+  0x03625a08, // 252
+  0x091fe4dc, // 253
+  0xb23f3047, // 254
+  0x0506111f, // 255
+  0x0e1fecbb, // 256
+  0x091fe4dc, // 257
+  0x04fd30a6, // 258
+  0xae3f29fb, // 259
+  0x0506111f, // 260
+  0x8a033d29, // 261
+  0xa4a4ecbf, // 262
+  0x4cf9df1a, // 263
+  0x375212e5, // 264
+  0x0506111f, // 265
+  0x58f3cd80, // 266
+  0x8a45bbc7, // 267
+  0x3d521c57, // 268
+  0x41f9cdc9, // 269
+  0x0506111f, // 270
+  0x4e53652a, // 271
+  0x6e173aa2, // 272
+  0xa4fdfc19, // 273
+  0x0802c180, // 274
+  0x0506111f, // 275
+  0x1cc69238, // 276
+  0x67446737, // 277
+  0x199d8470, // 278
+  0x98ca77e1, // 279
+  0x0506111f, // 280
+  0x37226bdd, // 281
+  0x26ffa4c3, // 282
+  0xa736bbe1, // 283
+  0x9a072365, // 284
+  0x0506111f, // 285
+  0x29ffa97c, // 286
+  0xa936bf07, // 287
+  0x9caed1b1, // 288
+  0x22877756, // 289
+  0x0506111f, // 290
+  0x29f7696a, // 291
+  0xcaa76728, // 292
+  0xb2483956, // 293
+  0xaf6ae287, // 294
+  0x0506111f, // 295
+  0x355682c5, // 296
+  0xaf6ae287, // 297
+  0x960bb322, // 298
+  0x3d568f5d, // 299
+  0x0506111f, // 300
+  0xe6ddd3f7, // 301
+  0x916627a1, // 302
+  0x29632b52, // 303
+  0xb6d8946d, // 304
+  0x0506111f, // 305
+  0x03a2babc, // 306
+  0x1115bb21, // 307
+  0xff717ac6, // 308
+  0x225a4f6d, // 309
+  0x0506111f, // 310
+  0xa4187c44, // 311
+  0xc6cf7f76, // 312
+  0x5e676677, // 313
+  0xd3cf93ed, // 314
+  0x0506111f, // 315
+  0xcdc7f9bd, // 316
+  0x1fd354d4, // 317
+  0x3b7f9ae3, // 318
+  0xfc7d30fa, // 319
+  0x0506111f, // 320
+  0xf0a9e191, // 321
+  0xad5dfb72, // 322
+  0x1c04374f, // 323
+  0xb4667760, // 324
+  0x0506111f, // 325
+  0x15fdcb2a, // 326
+  0x79dc338e, // 327
+  0xe6b636b1, // 328
+  0x8505e156, // 329
+  0x0506111f, // 330
+  0xbe3cbdcc, // 331
+  0x4dc2046d, // 332
+  0x1522dfb7, // 333
+  0x20a59e4d, // 334
+  0x0506111f, // 335
+  0xd3a159b9, // 336
+  0x046fa52b, // 337
+  0x0131644a, // 338
+  0xfded2284, // 339
+  0x0506111f, // 340
+  0x8434385d, // 341
+  0x7969cf8f, // 342
+  0x1078387a, // 343
+  0xe8d1f393, // 344
+  0x0506111f, // 345
+  0x0b07fb9d, // 346
+  0x27cab340, // 347
+  0xb9d481c4, // 348
+  0x1fabb010, // 349
+  0x0506111f, // 350
 ];

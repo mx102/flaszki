@@ -84,3 +84,50 @@ int hiddenLayers(int n) {
   final base = steps < maxHiddenLayers ? steps : maxHiddenLayers;
   return n % 5 == 0 ? (base + 1) ~/ 2 : base;
 }
+
+/// Kind of an Obstacle (PRD v1.2 §3).
+enum ObstacleKind { frozenFlask, frozenColor, shuffle }
+
+/// One Obstacle planned by [obstacles] before the Obstacle pass draws its
+/// target and strike Pour k.
+class ObstaclePlan {
+  const ObstaclePlan(this.kind, this.size, this.lo, this.hi);
+
+  final ObstacleKind kind;
+
+  /// Duration D (Frozen kinds) or cycle length m (Shuffle).
+  final int size;
+
+  /// Strike window as percent of the deal's `B − C` (integer, so the pass
+  /// computes it exactly on every platform).
+  final int lo, hi;
+
+  @override
+  String toString() => 'ObstaclePlan($kind, $size, $lo%..$hi%)';
+}
+
+/// First Level with Obstacles.
+const int firstObstacleLevel = 250;
+
+/// The Obstacles of Level [n] (PRD v1.2 §4.1, ADR 0004 amendment): none
+/// below Level 250 or on Breathers; else one kind per 10-Level block
+/// (Frozen Flask → Frozen Color → Shuffle), tier `t = (n − 250) ~/ 30`,
+/// `D = min(6, 2 + t)`, `m = min(Flask count, 3 + 2t)`, and 2 Obstacles
+/// when `t ≥ 2` and `n % 10` is in 6..9. Depends only on [n]. Part of the
+/// versioned Obstacle pass: any change bumps `obstacleVersion`.
+List<ObstaclePlan> obstacles(int n) {
+  if (n < firstObstacleLevel || n % 5 == 0) return const [];
+  final kind = ObstacleKind.values[((n - 250) ~/ 10) % 3];
+  final t = (n - 250) ~/ 30;
+  final int size;
+  if (kind == ObstacleKind.shuffle) {
+    final flasks = curve(n).flaskCount;
+    size = 3 + 2 * t < flasks ? 3 + 2 * t : flasks;
+  } else {
+    size = 2 + t < 6 ? 2 + t : 6;
+  }
+  if (t >= 2 && n % 10 >= 6) {
+    return [ObstaclePlan(kind, size, 10, 35), ObstaclePlan(kind, size, 55, 85)];
+  }
+  return [ObstaclePlan(kind, size, 20, 60)];
+}

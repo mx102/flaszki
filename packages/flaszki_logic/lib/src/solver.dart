@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'board_state.dart';
 import 'game.dart' show Pour;
 import 'level.dart';
+import 'obstacle.dart';
 import 'prng.dart' show fmix32;
 
 /// Default node cap (ADR 0002); part of the versioned generator algorithm.
@@ -64,11 +65,20 @@ class SolveReport {
 /// Solves [state] under queue rules: only a Completed Flask of the head
 /// Color is sealed (lowest index first, cascading). Deterministic; capped by
 /// node count, never wall-clock time.
+///
+/// [obstacles] (the Level's schedule; [state] is its start, Pour count 0)
+/// remove moves while active: a Frozen Flask blocks Pours in and out, a
+/// Frozen Color blocks moving its Layers; Shuffle changes nothing. The
+/// visited key and prunes are unchanged ("flat", ADR 0002 amendment), so a
+/// solvable schedule may rarely be rejected, never the reverse. A Cancelled
+/// Obstacle needs no tracking: its target is sealed or has no Layer left,
+/// so it blocks no move.
 SolveReport solve(
   BoardState state, {
   int nodeCap = defaultNodeCap,
   VisitedKey visited = VisitedKey.hash,
-}) => _Solver(state, visited).run(nodeCap);
+  List<Obstacle> obstacles = const [],
+}) => _Solver(state, visited, obstacles).run(nodeCap);
 
 const int _cap = flaskCapacity;
 const int _two52 = 0x10000000000000;
@@ -86,8 +96,12 @@ class _Frame {
 }
 
 class _Solver {
-  _Solver(BoardState s, this.mode)
-    : n = s.flasks.length,
+  _Solver(BoardState s, this.mode, List<Obstacle> obstacles)
+    : frozen = [
+        for (final o in obstacles)
+          if (o.duration > 0) o,
+      ],
+      n = s.flasks.length,
       cells = Uint8List(s.flasks.length * _cap),
       heights = Int32List(s.flasks.length),
       queue = s.goalQueue {
@@ -105,6 +119,12 @@ class _Solver {
   }
 
   final VisitedKey mode;
+
+  /// Obstacles with an active span (Frozen kinds).
+  final List<Obstacle> frozen;
+
+  /// Pours made from the start (the Pour log length).
+  int pours = 0;
   final int n;
   final Uint8List cells;
   final Int32List heights; // -1 = sealed
@@ -192,17 +212,30 @@ class _Solver {
   List<int> _moves() {
     final moves = <int>[];
     final head = queue[qi] + 1;
+    var frozenFlask = -1, frozenColor = 0; // cell values: 0 = none
+    for (final o in frozen) {
+      if (pours < o.k || pours >= o.k + o.duration) continue;
+      switch (o) {
+        case FrozenFlask(:final flask):
+          frozenFlask = flask;
+        case FrozenColor(:final color):
+          frozenColor = color + 1;
+        case Shuffle():
+      }
+    }
     for (var s = 0; s < n; s++) {
       final hs = heights[s];
       if (hs <= 0 || _completed(s)) continue; // prune: out of Completed Flask
+      if (s == frozenFlask) continue;
       final col = cells[s * _cap + hs - 1];
+      if (col == frozenColor) continue;
       final run = _topRun(s);
       final uniform = run == hs;
       var triedEmpty = false;
       for (var d = 0; d < n; d++) {
         if (d == s) continue;
         final hd = heights[d];
-        if (hd < 0 || hd == _cap) continue;
+        if (hd < 0 || hd == _cap || d == frozenFlask) continue;
         int prio;
         if (hd == 0) {
           // prune: single-Color Flask into empty; >1 empty target
@@ -233,6 +266,7 @@ class _Solver {
     }
     heights[s] = hs - amount;
     heights[d] = hd + amount;
+    pours++;
     f
       ..src = s
       ..dst = d
@@ -255,6 +289,7 @@ class _Solver {
     }
     heights[s] = hs + f.amount;
     heights[d] = hd - f.amount;
+    pours--;
     f.src = -1;
   }
 

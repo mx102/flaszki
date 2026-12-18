@@ -88,4 +88,63 @@ void main() {
       expect(hiddenLayers(1000), 6);
     });
   });
+
+  group('obstacles (PRD v1.2 §4.1)', () {
+    const ff = ObstacleKind.frozenFlask;
+    const fc = ObstacleKind.frozenColor;
+    const sh = ObstacleKind.shuffle;
+    const single = (20, 60);
+    const first = (10, 35);
+    const second = (55, 85);
+
+    List<(ObstacleKind, int, (int, int))> plan(int n) => [
+      for (final o in obstacles(n)) (o.kind, o.size, (o.lo, o.hi)),
+    ];
+
+    test('none below Level 250 and on Breathers', () {
+      for (var n = 1; n < 250; n++) {
+        expect(obstacles(n), isEmpty, reason: 'Level $n');
+      }
+      for (var n = 250; n <= 1000; n += 5) {
+        expect(obstacles(n), isEmpty, reason: 'Level $n');
+      }
+    });
+
+    test('L249 has none; Breathers have none', () {
+      for (final n in [249, 250, 255, 260, 270, 280, 310, 315, 320, 370]) {
+        expect(plan(n), isEmpty, reason: 'Level $n');
+      }
+    });
+
+    test('kind rotates in 10-Level blocks; D = 2 in the first tier', () {
+      expect(plan(251), [(ff, 2, single)]);
+      expect(plan(259), [(ff, 2, single)]);
+      expect(plan(261), [(fc, 2, single)]);
+      expect(plan(279), [(sh, 3, single)]); // m = 3 + 2t = 3
+    });
+
+    test('tier steps every 30 Levels: L280 is Frozen Flask, D = 3', () {
+      expect(plan(281), [(ff, 3, single)]);
+      expect(plan(301), [(sh, 5, single)]); // t = 1: m = 5
+    });
+
+    test('two Obstacles from t ≥ 2 when N % 10 is in 6..9', () {
+      expect(plan(286), [(ff, 3, single)]); // t = 1: still one
+      expect(plan(311), [(ff, 4, single)]);
+      expect(plan(316), [(ff, 4, first), (ff, 4, second)]);
+      expect(plan(319), [(ff, 4, first), (ff, 4, second)]);
+      expect(plan(369), [(sh, 9, first), (sh, 9, second)]);
+    });
+
+    test('D reaches its cap of 6 at L371', () {
+      expect(plan(371), [(ff, 6, single)]);
+      expect(plan(1001), [(ff, 6, single)]);
+    });
+
+    test('Shuffle size capped at the Flask count', () {
+      // L426: t = 5, 3 + 2t = 13; config 10×1 → 12 Flasks.
+      expect(curve(426).flaskCount, 12);
+      expect(plan(426), [(sh, 12, first), (sh, 12, second)]);
+    });
+  });
 }

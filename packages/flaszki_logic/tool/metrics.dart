@@ -4,8 +4,10 @@
 ///     dart compile exe tool/metrics.dart -o build/metrics && build/metrics
 ///
 /// Re-verifies every Level by replaying the solver's solution through `Game`
-/// (queue-order rules) and exits 1 if any Level fails. Reports per-config
-/// difficulty metrics (B − C, nodes, solution length) and wall time.
+/// (queue-order rules, Obstacles live) and exits 1 if any Level fails.
+/// Reports per-config difficulty metrics (B − C, nodes, solution length),
+/// wall time and, from Level 250, the Obstacle pass (draws, no-Obstacle
+/// fallbacks, pass ms; blank below 250).
 ///
 /// `--guessing` (opt-in, PRD v1.1 §3.4) then reports Forced Guesses along
 /// the solver's solution for Levels ≥ 100 (see `guessing.dart`).
@@ -18,10 +20,13 @@ import 'package:flaszki_logic/flaszki_logic.dart';
 import 'guessing.dart';
 
 class _Row {
-  _Row(this.n, this.g, this.ms);
+  _Row(this.n, this.g, this.ms, this.obstacleMs);
   final int n;
   final GeneratedLevel g;
   final double ms;
+
+  /// Obstacle pass wall time; null below Level 250.
+  final double? obstacleMs;
 }
 
 double _pct(List<double> xs, double p) {
@@ -30,6 +35,8 @@ double _pct(List<double> xs, double p) {
 }
 
 String _f(double x) => x.toStringAsFixed(2);
+
+T _max<T extends num>(T a, T b) => a > b ? a : b;
 
 void main(List<String> args) {
   final maxLevel =
@@ -58,24 +65,42 @@ void main(List<String> args) {
       continue;
     }
     sw.stop();
-    rows.add(_Row(n, g, sw.elapsedMicroseconds / 1000));
+    final ms = sw.elapsedMicroseconds / 1000;
+    double? obstacleMs;
+    if (n >= firstObstacleLevel) {
+      // Timed again on its own (deterministic, same result).
+      sw
+        ..reset()
+        ..start();
+      placeObstacles(n, g.level, g.report.mergeLowerBound);
+      sw.stop();
+      obstacleMs = sw.elapsedMicroseconds / 1000;
+    }
+    rows.add(_Row(n, g, ms, obstacleMs));
     final game = Game(g.level);
-    for (final p in g.report.solution!) {
+    for (final p in g.solution) {
       if (game.pour(p.from, p.to) == null) break;
     }
     if (!game.state.isSolved) failures.add('Level $n: solution does not solve');
   }
 
   if (perLevel) {
-    print('| N | config | attempts | fallback | B−C | nodes | sol len | ms |');
-    print('|---|---|---|---|---|---|---|---|');
+    print(
+      '| N | config | attempts | fallback | B−C | nodes | sol len | ms | '
+      'Obstacle draws | no-Obstacle fallback | Obstacle pass ms |',
+    );
+    print('|---|---|---|---|---|---|---|---|---|---|---|');
     for (final r in rows) {
       final p = r.g.params;
+      final o = r.obstacleMs == null
+          ? ' | | '
+          : ' ${r.g.obstacleDraws} | ${r.g.obstacleFallback} | '
+                '${_f(r.obstacleMs!)} ';
       print(
         '| ${r.n} | ${p.colorCount}×${p.flasksPerColor}+'
         '${p.emptyFlasks} | ${r.g.attempts} | ${r.g.usedFallback} | '
         '${r.g.report.mergeLowerBound} | ${r.g.report.nodes} | '
-        '${r.g.report.solutionLength} | ${_f(r.ms)} |',
+        '${r.g.report.solutionLength} | ${_f(r.ms)} |$o|',
       );
     }
     print('');
@@ -84,9 +109,10 @@ void main(List<String> args) {
   print('Levels 1–$maxLevel, generatorVersion $generatorVersion');
   print(
     '| config | Levels | B−C avg | nodes avg/max | sol len avg | '
-    'max attempts | fallbacks | ms p50 | ms p95 | ms max |',
+    'max attempts | fallbacks | ms p50 | ms p95 | ms max | '
+    'Obstacle draws max | no-Obstacle fallbacks | Obstacle pass ms max |',
   );
-  print('|---|---|---|---|---|---|---|---|---|---|');
+  print('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   final byConfig = <String, List<_Row>>{};
   for (final r in rows) {
     final p = curve(r.n);
@@ -101,13 +127,22 @@ void main(List<String> args) {
         rs.fold<num>(0, (a, r) => a + f(r)) / rs.length;
     final nodes = rs.map((r) => r.g.report.nodes);
     final ms = [for (final r in rs) r.ms];
+    final ob = [
+      for (final r in rs)
+        if (r.obstacleMs != null) r,
+    ];
+    final o = ob.isEmpty
+        ? ' | | '
+        : ' ${ob.map((r) => r.g.obstacleDraws).reduce(_max)} | '
+              '${ob.where((r) => r.g.obstacleFallback).length} | '
+              '${_f(ob.map((r) => r.obstacleMs!).reduce(_max))} ';
     print(
       '| $k | ${rs.length} | ${avg((r) => r.g.report.mergeLowerBound).toStringAsFixed(1)} | '
       '${avg((r) => r.g.report.nodes).round()}/${nodes.reduce((a, b) => a > b ? a : b)} | '
       '${avg((r) => r.g.report.solutionLength).toStringAsFixed(1)} | '
       '${rs.map((r) => r.g.attempts).reduce((a, b) => a > b ? a : b)} | '
       '${rs.where((r) => r.g.usedFallback).length} | ${_f(_pct(ms, .5))} | '
-      '${_f(_pct(ms, .95))} | ${_f(_pct(ms, 1))} |',
+      '${_f(_pct(ms, .95))} | ${_f(_pct(ms, 1))} |$o|',
     );
   }
   final worst = rows.reduce((a, b) => a.ms >= b.ms ? a : b);
@@ -122,6 +157,17 @@ void main(List<String> args) {
     exit(1);
   }
   print('all ${rows.length} Levels solvable in queue order');
+  final withObstacles = [
+    for (final r in rows)
+      if (r.obstacleMs != null) r,
+  ];
+  if (withObstacles.isNotEmpty) {
+    print(
+      'no-Obstacle fallbacks, Levels $firstObstacleLevel–$maxLevel: '
+      '${withObstacles.where((r) => r.g.obstacleFallback).length} '
+      '(obstacleVersion $obstacleVersion)',
+    );
+  }
   if (args.contains('--guessing')) {
     final k = int.parse(
       args

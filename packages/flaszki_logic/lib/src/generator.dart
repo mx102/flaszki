@@ -4,7 +4,9 @@ library;
 
 import 'board_state.dart';
 import 'curve.dart';
+import 'game.dart' show Pour;
 import 'level.dart';
+import 'obstacle.dart';
 import 'prng.dart';
 import 'solver.dart';
 
@@ -23,6 +25,18 @@ const int hiddenLayerVersion = 1;
 /// a deal stream `[generatorVersion, N, attempt]`.
 const int hiddenTag = 0x48494445;
 
+/// Version of the Obstacle pass and `obstacles` (ADR 0002 amendment, PRD
+/// v1.2 §4.2). Part of the pass's seed; bump on any change that alters the
+/// Obstacles of Level N. Changes only Levels ≥ 250; never bumps
+/// [generatorVersion] or [hiddenLayerVersion].
+const int obstacleVersion = 1;
+
+/// First seed word of the Obstacle pass ("OBST").
+const int obstacleTag = 0x4F425354;
+
+/// Draws of the Obstacle pass before the Level ships with no Obstacle.
+const int obstacleMaxDraws = 10;
+
 /// Attempts per params set before the fallback (ADR 0002).
 const int maxAttempts = 10;
 
@@ -39,6 +53,9 @@ class GeneratedLevel {
     required this.attempts,
     required this.usedFallback,
     required this.report,
+    this.obstacleDraws = 0,
+    this.obstacleFallback = false,
+    this.obstacleSolution,
   });
 
   final int levelNumber;
@@ -55,7 +72,103 @@ class GeneratedLevel {
 
   /// Solver report of the accepted deal: `B − C`, nodes, solution.
   final SolveReport report;
+
+  /// Draws the Obstacle pass used (0 when `obstacles(N)` is empty).
+  final int obstacleDraws;
+
+  /// Every draw was rejected, so the Level ships with no Obstacle.
+  final bool obstacleFallback;
+
+  /// Solution found when verifying Frozen Obstacles; null otherwise.
+  final List<Pour>? obstacleSolution;
+
+  /// A solution from the Level start that respects its Obstacles.
+  List<Pour> get solution => obstacleSolution ?? report.solution!;
 }
+
+/// Result of [placeObstacles].
+/// [solution] is the verifying solve's, for Frozen kinds.
+typedef ObstaclePass = ({
+  List<Obstacle> obstacles,
+  int draws,
+  List<Pour>? solution,
+});
+
+/// Obstacle pass (PRD v1.2 §4.2, ADR 0002 amendment) for Level [n] whose
+/// accepted deal is [level] with `B − C` = [mergeLowerBound]. Per draw
+/// `0..obstacleMaxDraws-1`, with stream `[obstacleTag, obstacleVersion, n,
+/// draw]`, each planned Obstacle gets its strike Pour k (uniform in its
+/// window, after the previous Obstacle's release) and then its target: a
+/// starting Flask, a Color of the Level, or a cycle of m starting Flasks
+/// (Shuffle). Frozen draws must pass [solve] with the schedule; Shuffle is
+/// not verified. All draws rejected → no Obstacles (never throws). Never
+/// reads Hidden Layers.
+ObstaclePass placeObstacles(int n, Level level, int mergeLowerBound) {
+  final plan = obstacles(n);
+  if (plan.isEmpty) return (obstacles: const [], draws: 0, solution: null);
+  final flasks = level.flasks.length;
+  final colors = level.goalQueue.toSet().toList()..sort();
+  final start = BoardState.initial(level);
+  for (var draw = 0; draw < obstacleMaxDraws; draw++) {
+    final rng = Prng.seed([obstacleTag, obstacleVersion, n, draw]);
+    final drawn = <Obstacle>[];
+    for (final p in plan) {
+      var lo = _ceilPercent(p.lo, mergeLowerBound);
+      final hi = _max1(p.hi * mergeLowerBound ~/ 100 - 1);
+      if (drawn.isNotEmpty) {
+        final prev = drawn.last;
+        if (lo <= prev.k + prev.duration) lo = prev.k + prev.duration + 1;
+      }
+      if (lo > hi) break;
+      final k = lo + rng.nextInt(hi - lo + 1);
+      drawn.add(switch (p.kind) {
+        ObstacleKind.frozenFlask => FrozenFlask(
+          k: k,
+          d: p.size,
+          flask: rng.nextInt(flasks),
+        ),
+        ObstacleKind.frozenColor => FrozenColor(
+          k: k,
+          d: p.size,
+          color: colors[rng.nextInt(colors.length)],
+        ),
+        ObstacleKind.shuffle => Shuffle(
+          k: k,
+          cycle: _cycle(rng, flasks, p.size),
+        ),
+      });
+    }
+    if (drawn.length < plan.length) continue;
+    List<Pour>? solution;
+    if (plan.first.kind != ObstacleKind.shuffle) {
+      final r = solve(start, obstacles: drawn);
+      if (r.result != Solvability.solvable) continue;
+      solution = r.solution;
+    }
+    return (
+      obstacles: List<Obstacle>.unmodifiable(drawn),
+      draws: draw + 1,
+      solution: solution,
+    );
+  }
+  return (
+    obstacles: const <Obstacle>[],
+    draws: obstacleMaxDraws,
+    solution: null,
+  );
+}
+
+/// First [m] (at most [flasks]) of a shuffled list of starting Flasks.
+List<int> _cycle(Prng rng, int flasks, int m) {
+  final order = List.generate(flasks, (i) => i);
+  rng.shuffle(order);
+  return order.sublist(0, m < flasks ? m : flasks);
+}
+
+int _max1(int x) => x < 1 ? 1 : x;
+
+/// `max(1, ⌈percent · x / 100⌉)` in integers.
+int _ceilPercent(int percent, int x) => _max1((percent * x + 99) ~/ 100);
 
 SolveReport _defaultVerify(BoardState s) => solve(s);
 
@@ -80,17 +193,22 @@ GeneratedLevel generate(int n, {LevelVerifier verify = _defaultVerify}) {
     if (level == null) continue;
     final report = verify(BoardState.initial(level));
     if (report.result != Solvability.solvable) continue;
+    final pass = placeObstacles(n, level, report.mergeLowerBound);
     return GeneratedLevel(
       levelNumber: n,
       level: Level(
         flasks: level.flasks,
         goalQueue: level.goalQueue,
         hidden: _hide(level, n),
+        obstacles: pass.obstacles,
       ),
       params: params,
       attempts: attempt + 1,
       usedFallback: isFallback,
       report: report,
+      obstacleDraws: pass.draws,
+      obstacleFallback: pass.draws > 0 && pass.obstacles.isEmpty,
+      obstacleSolution: pass.solution,
     );
   }
   throw StateError('Level $n: no solvable deal (generator v$generatorVersion)');
