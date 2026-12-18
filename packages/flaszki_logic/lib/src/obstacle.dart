@@ -160,8 +160,9 @@ final class FrozenColor extends Obstacle {
   String toString() => 'FrozenColor(k: $k, d: $d, color: $color)';
 }
 
-/// Shuffle (PRD v1.2 §3.3): no active span, released at its strike. Rules:
-/// flaszki#83.
+/// Shuffle (PRD v1.2 §3.3): no active span, released at its strike, when
+/// each survivor of [cycle] takes the slot of the next one (`Game.slots`).
+/// Gone once fewer than 2 survivors are left.
 final class Shuffle extends Obstacle {
   Shuffle({required super.k, required Iterable<int> cycle})
     : cycle = List.unmodifiable(cycle);
@@ -174,6 +175,15 @@ final class Shuffle extends Obstacle {
 
   @override
   String get kind => 'shuffle';
+
+  /// Flasks of [cycle] not sealed in [state], in cycle order.
+  List<int> survivors(BoardState state) => [
+    for (final f in cycle)
+      if (!state.sealed.contains(f)) f,
+  ];
+
+  @override
+  bool isGone(BoardState state) => survivors(state).length < 2;
 
   @override
   Map<String, Object?> toJson() => {'kind': kind, 'k': k, 'cycle': cycle};

@@ -25,7 +25,8 @@ class Pour {
 class Game {
   Game(this.level)
     : _state = BoardState.initial(level),
-      _goneAt = List.filled(level.obstacles.length, null);
+      _goneAt = List.filled(level.obstacles.length, null),
+      _shuffled = List.filled(level.obstacles.length, null);
 
   /// Restores from [toJson] output by replaying the Pour log; revealed =
   /// stored `revealed` ∪ what the replay reveals. Throws [FormatException]
@@ -113,6 +114,32 @@ class Game {
   /// good, or null. A pure function of the log (trimmed on Undo).
   final List<int?> _goneAt;
 
+  /// Per Obstacle of the Level: the survivors of a Shuffle that struck, in
+  /// cycle order, or null. A pure function of the log (trimmed on Undo).
+  final List<List<int>?> _shuffled;
+
+  /// Board slot → Flask (index in the Level's starting Flasks). Starts in
+  /// the starting order; each Shuffle that struck moves its survivors one
+  /// step along its cycle (PRD v1.2 §3.3).
+  List<int> get slots {
+    final at = List.generate(level.flasks.length, (i) => i); // Flask → slot
+    for (final s in _shuffled) {
+      if (s == null) continue;
+      final from = [for (final f in s) at[f]];
+      for (var i = 0; i < s.length; i++) {
+        at[s[i]] = from[(i + 1) % s.length];
+      }
+    }
+    final out = List.filled(at.length, 0);
+    for (var f = 0; f < at.length; f++) {
+      out[at[f]] = f;
+    }
+    return List.unmodifiable(out);
+  }
+
+  /// Board slot of Flask [flask].
+  int slotOf(int flask) => slots.indexOf(flask);
+
   /// State of every Obstacle of the Level, in schedule order.
   List<ObstacleStatus> get obstacles => [
     for (var i = 0; i < level.obstacles.length; i++)
@@ -155,6 +182,10 @@ class Game {
       if (_goneAt[i] == null && level.obstacles[i].isGone(r.state)) {
         _goneAt[i] = _pours.length;
       }
+      if (level.obstacles[i] case final Shuffle o
+          when o.k == _pours.length && _goneAt[i] == null) {
+        _shuffled[i] = o.survivors(r.state);
+      }
     }
     final now = <LayerPosition>[];
     // Unrevealed Layers never moved, so their current and snapshot
@@ -192,6 +223,7 @@ class Game {
     _pours.removeLast();
     for (var i = 0; i < _goneAt.length; i++) {
       if ((_goneAt[i] ?? 0) > _pours.length) _goneAt[i] = null;
+      if (level.obstacles[i].k > _pours.length) _shuffled[i] = null;
     }
     _state = _replay(level, _pours);
     _lastRevealed = const [];
@@ -202,6 +234,7 @@ class Game {
   void restart() {
     _pours.clear();
     _goneAt.fillRange(0, _goneAt.length, null);
+    _shuffled.fillRange(0, _shuffled.length, null);
     _revealed.clear();
     _lastRevealed = const [];
     _state = BoardState.initial(level);
