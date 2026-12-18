@@ -23,3 +23,15 @@ status: accepted
 ## Consequences
 
 - The 16-Flask cap is an assumption. It must be checked when the board layout is built. If it moves, the endless-play cycle changes and `generatorVersion` is bumped.
+
+## Amendment (2026-12-18): Obstacle ramp (v1.2)
+
+`obstacles(N)` sits in `curve.dart` beside `hiddenLayers(N)` and depends only on N (#72). Any change bumps `obstacleVersion` (ADR 0002 amendment), never `generatorVersion`. It returns, per Obstacle of Level N: kind, D (Shuffle: m) and a strike window as fractions of the deal's `B − C`; the Obstacle pass draws target and k inside it. Hidden Layers keep their own ramp; Obstacles stack on top.
+
+- **Which Levels**: every non-Breather Level ≥ 250. Breathers (`N % 5 == 0`) get none.
+- **Kind**: blocks of 10 Levels rotating Frozen Flask (250–259) → Frozen Color (260–269) → Shuffle (270–279), repeating. A block spans the whole 6-Level endless cycle, so every kind meets every config; `N mod 3` would pin each kind to two configs.
+- **Tier**: `t = (N − 250) ~/ 30`, one step per full rotation.
+- **Duration** (Frozen Flask, Frozen Color): `D = min(6, 2 + t)`.
+- **Shuffle size**: `m = min(Flask count, 3 + 2t)`.
+- **Repeats**: from `t ≥ 2` (Level 310), Levels with `N % 10` in 6–9 get **2** Obstacles of the block's kind; otherwise 1. Never more than 2.
+- **Windows**: single Obstacle `0.2..0.6`; two Obstacles `0.1..0.35` then `0.55..0.85`, the second also after the first's release (`k₂ > k₁ + D`); Shuffle's second strike uses a fresh cycle. Measured `B − C` at Levels 250–849 is 23–41 on non-Breather configs, so a valid k₂ always exists (worst case `B − C` = 23, D = 6: k₁ ≤ 7, k₂ ∈ 14–18).
