@@ -186,7 +186,7 @@ class _LevelScreenState extends State<LevelScreen>
       _solvedTimer?.cancel();
       _solvedTimer = null;
       _juice.clear();
-      _obstacles.reset(game.obstacles);
+      _obstacles.reset(game.obstacles, slots: game.slots);
       _introShowing = !_introSeen && game.level.hidden.isNotEmpty;
     });
     _deadEnd.stateChanged(_play!.game.state);
@@ -198,6 +198,8 @@ class _LevelScreenState extends State<LevelScreen>
     if (play == null) return;
     _juice.finishInvolving(i, _now);
     _obstacles.finishInvolving(i, _now);
+    // Shuffle movers in flight (PRD v1.2 §5.5).
+    if (_obstacles.shufflingAt(_now)) return;
     final effect = play.tapFlask(i);
     widget.audio?.tap(effect);
     _deadEnd.input();
@@ -249,9 +251,11 @@ class _LevelScreenState extends State<LevelScreen>
     );
     _obstacles.pourMade(
       _play!.game.obstacles,
+      slots: _play!.game.slots,
       from: p.from,
       to: p.to,
       landsAt: _now + PourTiming(p.outcome.layersMoved).landsAt,
+      endsAt: _now + PourTiming(p.outcome.layersMoved).total,
       now: _now,
     );
     _runTicker();
@@ -295,17 +299,23 @@ class _LevelScreenState extends State<LevelScreen>
   }
 
   /// Undo / Restart moved the Game back: drop juice; sealed Flasks back on
-  /// the board reflow in quickly.
-  void _rewound(BoardState before) {
+  /// the board reflow in quickly. Undo across a Shuffle flies the Flasks
+  /// back ([fly]); Restart snaps them (PRD v1.2 §5.7).
+  void _rewound(BoardState before, {bool fly = false}) {
     final after = _play!.state;
     final restored = [
       for (var i = 0; i < after.flasks.length; i++)
         if (after.isOnBoard(i) && !before.isOnBoard(i)) i,
     ];
     _juice.clear(restored: restored);
-    _obstacles.reset(_play!.game.obstacles);
-    _reflow = restored.isEmpty ? reflowDuration : reverseReflowDuration;
     if (_ticker.isActive) _ticker.stop();
+    _obstacles.reset(
+      _play!.game.obstacles,
+      slots: _play!.game.slots,
+      flyAt: fly ? _now : null,
+    );
+    _reflow = restored.isEmpty ? reflowDuration : reverseReflowDuration;
+    if (_obstacles.isActive) _runTicker();
   }
 
   /// NEXT orb centre in board coordinates (seal fly-in target).
@@ -343,7 +353,7 @@ class _LevelScreenState extends State<LevelScreen>
 
   void _undo() => _rewind((play) {
     if (play.undo()) widget.audio?.undo();
-  });
+  }, fly: true);
 
   /// Bottom bar Restart: asks first (PRD §4.6).
   Future<void> _restart() async {
@@ -357,13 +367,13 @@ class _LevelScreenState extends State<LevelScreen>
 
   /// Undo / Restart: [change] moves the Game back; drops juice, rechecks
   /// Dead End, saves.
-  void _rewind(void Function(PlayController play) change) {
+  void _rewind(void Function(PlayController play) change, {bool fly = false}) {
     final play = _play;
     if (play == null) return;
     final before = play.state;
     setState(() {
       change(play);
-      _rewound(before);
+      _rewound(before, fly: fly);
     });
     _deadEnd.stateChanged(play.game.state);
     widget.onGameChanged?.call(play.game);
@@ -452,6 +462,7 @@ class _LevelScreenState extends State<LevelScreen>
                                     smokeClock: drift ? _smokeClock : null,
                                     obstacles: _obstacles,
                                     pillMotion: widget.warningPulse,
+                                    headroom: boardPadding,
                                     juice: _juice,
                                     now: _now,
                                     reflow: _reflow,

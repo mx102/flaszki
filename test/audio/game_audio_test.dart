@@ -50,8 +50,14 @@ void main() {
       expect(out.sfx, [Sfx.obstacleWarning, Sfx.freeze, Sfx.thaw]);
     });
 
+    test('a Shuffle strike whooshes, not an ice crack', () {
+      final shuffle = Shuffle(k: 2, cycle: const [0, 1, 2]);
+      audio.obstacle(ObstacleCue(ObstacleCueKind.strike, shuffle));
+      expect(out.sfx, [Sfx.shuffle]);
+    });
+
     test('Obstacle sounds have variants', () {
-      for (final s in [Sfx.freeze, Sfx.frozenTap]) {
+      for (final s in [Sfx.freeze, Sfx.frozenTap, Sfx.shuffle]) {
         expect(s.variants, inInclusiveRange(2, 3), reason: '$s');
       }
     });
