@@ -1,20 +1,47 @@
 import 'dart:async';
 
 import 'package:flaszki_logic/flaszki_logic.dart';
+import 'package:flaszki_logic/flaszki_logic.dart' as logic show isDeadEnd;
 import 'package:flutter/foundation.dart' show compute, kIsWeb;
 
+/// What the Dead End check judges (PRD v1.2 §6): a board, the Level's
+/// Obstacles and the Pours made to reach it. Immutable; sent to an isolate.
+class DeadEndQuery {
+  const DeadEndQuery(
+    this.state, {
+    this.obstacles = const [],
+    this.pourCount = 0,
+  });
+
+  /// The current state of [game].
+  DeadEndQuery.of(Game game)
+    : this(
+        game.state,
+        obstacles: game.level.obstacles,
+        pourCount: game.pours.length,
+      );
+
+  final BoardState state;
+  final List<Obstacle> obstacles;
+  final int pourCount;
+
+  /// Runs the exact-mode check (may take a while; see [DeadEndRunner]).
+  bool get isDeadEnd =>
+      logic.isDeadEnd(state, obstacles: obstacles, pourCount: pourCount);
+}
+
 /// Runs the Dead End check for a state; may run off the UI thread.
-typedef DeadEndRunner = Future<bool> Function(BoardState state);
+typedef DeadEndRunner = Future<bool> Function(DeadEndQuery query);
 
 /// Waits [d]; injectable so tests control time.
 typedef Wait = Future<void> Function(Duration d);
 
-bool _isDeadEnd(BoardState s) => isDeadEnd(s);
+bool _isDeadEnd(DeadEndQuery q) => q.isDeadEnd;
 
 /// Default [DeadEndRunner]: `compute` runs the exact-mode solver in an
 /// isolate on native and on the main thread on web (PRD §4.4).
-Future<bool> checkDeadEndOffThread(BoardState s) =>
-    compute(_isDeadEnd, s, debugLabel: 'deadEnd');
+Future<bool> checkDeadEndOffThread(DeadEndQuery q) =>
+    compute(_isDeadEnd, q, debugLabel: 'deadEnd');
 
 /// Default idle delay: web runs the check on the main thread, so only after
 /// 1 s without input; native starts at once (isolate).
@@ -60,7 +87,7 @@ class DeadEndChecker {
   /// The current state changed to [state]. Pass [afterPour] when [state]
   /// follows the previous one by a Pour: a Pour from a Dead End always
   /// leads to a Dead End, so a shown banner stays without a new check.
-  void stateChanged(BoardState state, {bool afterPour = false}) {
+  void stateChanged(DeadEndQuery state, {bool afterPour = false}) {
     if (_disposed) return;
     final gen = ++_generation;
     if (afterPour && _showing) return;
@@ -100,7 +127,7 @@ class DeadEndChecker {
 
   bool _stale(int gen) => _disposed || gen != _generation;
 
-  Future<void> _check(int gen, BoardState state) async {
+  Future<void> _check(int gen, DeadEndQuery state) async {
     final reveal = _wait(revealDelay);
     bool dead;
     try {

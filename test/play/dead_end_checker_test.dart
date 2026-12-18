@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// Completer the test resolves by hand.
 class Harness {
   final waits = <(Duration, Completer<void>)>[];
-  final checks = <(BoardState, Completer<bool>)>[];
+  final checks = <(DeadEndQuery, Completer<bool>)>[];
   int notified = 0;
 
   late final DeadEndChecker checker = make();
@@ -37,15 +37,17 @@ class Harness {
 BoardState board(List<List<int>> flasks, List<int> queue) =>
     BoardState.initial(Level(flasks: flasks.map(Flask.new), goalQueue: queue));
 
-final a = board(
-  [
-    [0, 0, 1],
-    [1, 1, 0],
-    [],
-  ],
-  [0, 1],
+final a = DeadEndQuery(
+  board(
+    [
+      [0, 0, 1],
+      [1, 1, 0],
+      [],
+    ],
+    [0, 1],
+  ),
 );
-final b = a.pour(0, 2).state;
+final b = DeadEndQuery(a.state.pour(0, 2).state, pourCount: 1);
 
 Future<void> settle() => Future<void>.delayed(Duration.zero);
 

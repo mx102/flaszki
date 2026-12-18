@@ -44,7 +44,7 @@ Future<FakeAudioOut> _pump(WidgetTester tester, {Level? level}) async {
       supportedLocales: AppLocalizations.supportedLocales,
       home: LevelScreen(
         levelSource: level == null ? _source : (n) => _sourceOf(level, n),
-        deadEndRunner: (s) => SynchronousFuture(isDeadEnd(s)),
+        deadEndRunner: (q) => SynchronousFuture(q.isDeadEnd),
         audio: GameAudio(out, enabled: () => true, seed: 1),
       ),
     ),

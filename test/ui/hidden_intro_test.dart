@@ -130,7 +130,7 @@ void main() {
               report: const SolveReport(Solvability.solvable, 0, 0, null),
             ),
           ),
-          deadEndRunner: (s) => SynchronousFuture(isDeadEnd(s)),
+          deadEndRunner: (q) => SynchronousFuture(q.isDeadEnd),
         ),
       ),
     );
@@ -176,7 +176,7 @@ void main() {
               report: const SolveReport(Solvability.solvable, 0, 0, null),
             ),
           ),
-          deadEndRunner: (s) => SynchronousFuture(isDeadEnd(s)),
+          deadEndRunner: (q) => SynchronousFuture(q.isDeadEnd),
           onGameChanged: (g) => pours.add(g.pours.length),
         ),
       ),

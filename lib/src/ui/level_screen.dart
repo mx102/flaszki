@@ -176,7 +176,7 @@ class _LevelScreenState extends State<LevelScreen>
       _juice.clear();
       _introShowing = !_introSeen && game.level.hidden.isNotEmpty;
     });
-    _deadEnd.stateChanged(_play!.game.state);
+    _deadEnd.stateChanged(DeadEndQuery.of(_play!.game));
     widget.onLevelStarted?.call(_levelNumber, _play!.game);
   }
 
@@ -195,7 +195,7 @@ class _LevelScreenState extends State<LevelScreen>
     });
     if (effect is Poured) _dismissIntro();
     if (effect is Poured) {
-      _deadEnd.stateChanged(play.game.state, afterPour: true);
+      _deadEnd.stateChanged(DeadEndQuery.of(play.game), afterPour: true);
       widget.onGameChanged?.call(play.game);
       if (play.isSolved) _solved();
     }
@@ -313,7 +313,7 @@ class _LevelScreenState extends State<LevelScreen>
       change(play);
       _rewound(before);
     });
-    _deadEnd.stateChanged(play.game.state);
+    _deadEnd.stateChanged(DeadEndQuery.of(play.game));
     widget.onGameChanged?.call(play.game);
   }
 
