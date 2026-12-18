@@ -57,7 +57,7 @@ Future<_Screen> _pump(WidgetTester tester) async {
             report: const SolveReport(Solvability.solvable, 0, 0, null),
           ),
         ),
-        deadEndRunner: (s) => SynchronousFuture(isDeadEnd(s)),
+        deadEndRunner: (q) => SynchronousFuture(q.isDeadEnd),
         audio: GameAudio(s.out, enabled: () => true, seed: 1),
         onLevelStarted: (_, g) => s.game = g,
       ),

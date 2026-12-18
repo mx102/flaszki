@@ -194,7 +194,7 @@ class _LevelScreenState extends State<LevelScreen>
       _obstacles.reset(game.obstacles, slots: game.slots);
       _intro = _introFor(game.level);
     });
-    _deadEnd.stateChanged(_play!.game.state);
+    _deadEnd.stateChanged(DeadEndQuery.of(_play!.game));
     widget.onLevelStarted?.call(_levelNumber, _play!.game);
   }
 
@@ -220,7 +220,7 @@ class _LevelScreenState extends State<LevelScreen>
     });
     if (effect is Poured && _pourDismissesIntro(play.game)) _dismissIntro();
     if (effect is Poured) {
-      _deadEnd.stateChanged(play.game.state, afterPour: true);
+      _deadEnd.stateChanged(DeadEndQuery.of(play.game), afterPour: true);
       widget.onGameChanged?.call(play.game);
       if (play.isSolved) _solved();
     }
@@ -402,7 +402,7 @@ class _LevelScreenState extends State<LevelScreen>
       change(play);
       _rewound(before, fly: fly);
     });
-    _deadEnd.stateChanged(play.game.state);
+    _deadEnd.stateChanged(DeadEndQuery.of(play.game));
     widget.onGameChanged?.call(play.game);
   }
 

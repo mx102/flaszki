@@ -63,7 +63,7 @@ Future<FakeAudioOut> _pump(
             report: const SolveReport(Solvability.solvable, 0, 0, null),
           ),
         ),
-        deadEndRunner: (s) => SynchronousFuture(isDeadEnd(s)),
+        deadEndRunner: (q) => SynchronousFuture(q.isDeadEnd),
         audio: GameAudio(out, enabled: () => true, seed: 1),
         introsSeen: Intro.values.toSet(),
         smokeDrift: smokeDrift,

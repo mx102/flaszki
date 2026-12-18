@@ -182,7 +182,7 @@ void _guessing(List<(int, GeneratedLevel)> levels, int k, bool perLevel) {
   final sw = Stopwatch()..start();
   final rows = [
     for (final (n, g) in levels)
-      if (n >= 100) (n, measureLevel(n, g.level, g.report.solution!, k: k)),
+      if (n >= 100) (n, measureLevel(n, g.level, g.solution, k: k)),
   ];
   sw.stop();
   print('');
