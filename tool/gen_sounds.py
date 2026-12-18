@@ -229,6 +229,22 @@ def ice_clink(v):
     return norm(x + 0.35 * band(click, 3000, 12000), 0.45)
 
 
+def whoosh(v):
+    """Shuffle strike (PRD v1.2 §7): an airy whoosh over the ~0.8 s flight,
+    its band sweeping up as the Flasks lift and back down as they land."""
+    dur = 0.8
+    t = t_axis(dur)
+    rng = np.random.default_rng(110 + v)
+    noise = rng.standard_normal(len(t))
+    lo, mid, hi = band(noise, 250, 900), band(noise, 900, 2400), band(noise, 2400, 6000)
+    arc = np.sin(np.pi * t / dur)  # 0 → 1 → 0 with the flight
+    peak = [0.45, 0.5][v]
+    up = np.clip(arc / peak, 0, 1) if v == 0 else arc
+    x = lo * (1 - up) + mid * up + 0.5 * hi * up**3
+    env = np.sin(np.pi * np.minimum(t / dur, 1)) ** 1.6
+    return norm(x * env, 0.35)
+
+
 SOUNDS = {
     "select_1": lambda: clink(0),
     "select_2": lambda: clink(1),
@@ -259,6 +275,8 @@ SOUNDS = {
     "frozenTap_1": lambda: ice_clink(0),
     "frozenTap_2": lambda: ice_clink(1),
     "frozenTap_3": lambda: ice_clink(2),
+    "shuffle_1": lambda: whoosh(0),
+    "shuffle_2": lambda: whoosh(1),
 }
 
 

@@ -46,7 +46,10 @@ enum Sfx {
   thaw(variants: 2, volume: 0.7),
 
   /// Tap on something frozen: short ice clink.
-  frozenTap(variants: 3, volume: 0.8);
+  frozenTap(variants: 3, volume: 0.8),
+
+  /// Shuffle strike: airy whoosh as the Flasks fly.
+  shuffle(variants: 2, volume: 0.7);
 
   const Sfx({this.variants = 1, this.volume = 1});
 
@@ -135,8 +138,7 @@ class GameAudio {
       case ObstacleCueKind.warning:
         _play(Sfx.obstacleWarning);
       case ObstacleCueKind.strike:
-        // Shuffle strike whoosh: flaszki#87.
-        if (cue.obstacle is! Shuffle) _play(Sfx.freeze);
+        _play(cue.obstacle is Shuffle ? Sfx.shuffle : Sfx.freeze);
       case ObstacleCueKind.release:
         _play(Sfx.thaw);
       case ObstacleCueKind.cancel:

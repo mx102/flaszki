@@ -40,6 +40,8 @@ Michał Dratkowski (Flaszki), licensed
 | `assets/audio/frozenTap_1.ogg` | Tap on something frozen: ice clink | CC BY 4.0 |
 | `assets/audio/frozenTap_2.ogg` | Tap on something frozen: ice clink | CC BY 4.0 |
 | `assets/audio/frozenTap_3.ogg` | Tap on something frozen: ice clink | CC BY 4.0 |
+| `assets/audio/shuffle_1.ogg` | Shuffle strike: whoosh | CC BY 4.0 |
+| `assets/audio/shuffle_2.ogg` | Shuffle strike: whoosh | CC BY 4.0 |
 
 ## Third-party assets
 

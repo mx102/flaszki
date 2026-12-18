@@ -50,6 +50,18 @@ abstract final class ObstacleTiming {
 
   /// Tap on something frozen: frost flash fades out.
   static const double tapFlash = 0.45;
+
+  /// Shuffle: the movers fly to their new slots (PRD v1.2 §5.5).
+  static const double shuffle = 0.8;
+}
+
+/// Shuffle movers in flight: where each Flask was ([from], slot → Flask)
+/// and the flight's progress [t] 0..1 (linear).
+class ShuffleFlight {
+  const ShuffleFlight(this.from, this.t);
+
+  final List<int> from;
+  final double t;
 }
 
 /// How one Flask's frost looks at a moment.
@@ -91,10 +103,12 @@ class ObstacleFx {
   void Function(ObstacleCue cue)? onCue;
 
   List<ObstacleStatus> _shown = const [];
+  List<int>? _slots;
   _Pending? _pending;
   final Map<int, double> _tapFlashAt = {};
   ({Obstacle obstacle, double at})? _strike, _thaw;
   ({ObstacleStatus status, double at})? _fade;
+  ({List<int> from, double at})? _flight;
   double _now = 0;
 
   /// The Countdown shown: the first Obstacle not released or Cancelled.
@@ -114,11 +128,40 @@ class ObstacleFx {
               _strike!.at +
                   math.max(ObstacleTiming.flash, ObstacleTiming.rime)) ||
       (_thaw != null && _now < _thaw!.at + ObstacleTiming.drips) ||
-      (_fade != null && _now < _fade!.at + ObstacleTiming.fade);
+      (_fade != null && _now < _fade!.at + ObstacleTiming.fade) ||
+      shufflingAt(_now);
 
-  /// Shows [statuses] at once, silently: Level start, Undo, Restart.
-  void reset(List<ObstacleStatus> statuses) {
+  /// Board slot → Flask as shown (`Game.slots`, PRD v1.2 §3.3); null:
+  /// the starting order.
+  List<int>? get slots => _slots;
+
+  /// A Shuffle's movers are about to fly or flying: taps are blocked
+  /// (PRD v1.2 §5.5).
+  bool shufflingAt(double now) {
+    final f = _flight;
+    return f != null && now < f.at + ObstacleTiming.shuffle;
+  }
+
+  /// The Shuffle flight at [now], once started; null otherwise.
+  ShuffleFlight? flightAt(double now) {
+    final f = _flight;
+    if (f == null || now < f.at || now >= f.at + ObstacleTiming.shuffle) {
+      return null;
+    }
+    return ShuffleFlight(f.from, (now - f.at) / ObstacleTiming.shuffle);
+  }
+
+  /// Shows [statuses] and [slots] at once, silently: Level start, Undo,
+  /// Restart. With [flyAt] (Undo), Flasks whose slot changed fly there from
+  /// [flyAt]; else they snap.
+  void reset(List<ObstacleStatus> statuses, {List<int>? slots, double? flyAt}) {
     _shown = statuses;
+    _flight = null;
+    if (flyAt != null) {
+      _now = flyAt;
+      _fly(slots, flyAt);
+    }
+    _slots = slots;
     _pending = null;
     _tapFlashAt.clear();
     _strike = _thaw = null;
@@ -126,16 +169,25 @@ class ObstacleFx {
   }
 
   /// A Pour between [from] and [to] left the Game's Obstacles at
-  /// [statuses]; it lands at [landsAt].
+  /// [statuses] and the board at [slots]; it lands at [landsAt] and its
+  /// source is back home at [endsAt] (a Shuffle flies from there).
   void pourMade(
     List<ObstacleStatus> statuses, {
+    List<int>? slots,
     required int from,
     required int to,
     required double landsAt,
+    double? endsAt,
     required double now,
   }) {
     _flush(now);
-    _pending = _Pending(statuses, {from, to}, landsAt);
+    _pending = _Pending(
+      statuses,
+      slots ?? _slots,
+      {from, to},
+      landsAt,
+      (endsAt ?? landsAt) - landsAt,
+    );
     advance(now);
   }
 
@@ -156,14 +208,31 @@ class ObstacleFx {
     _now = now;
     final p = _pending;
     // Shows as of when it landed, though frames may come later.
-    if (p != null && now >= p.landsAt) _flush(p.landsAt);
+    if (p != null && now >= p.landsAt) _flush(p.landsAt, settled: true);
   }
 
-  void _flush(double now) {
+  /// Shows the Pour in flight as of [now]; [settled]: it landed on its own,
+  /// so a Shuffle waits for the source to get back home.
+  void _flush(double now, {bool settled = false}) {
     final p = _pending;
     if (p == null) return;
     _pending = null;
+    _fly(p.slots, settled ? now + p.settle : now);
+    _slots = p.slots;
     _show(p.statuses, now);
+  }
+
+  /// Flasks whose slot changes from the shown [_slots] to [next] fly from
+  /// [at].
+  void _fly(List<int>? next, double at) {
+    final prev = _slots;
+    if (prev == null || next == null || prev.length != next.length) return;
+    for (var i = 0; i < prev.length; i++) {
+      if (prev[i] != next[i]) {
+        _flight = (from: prev, at: at);
+        return;
+      }
+    }
   }
 
   void _show(List<ObstacleStatus> next, double now) {
@@ -261,9 +330,13 @@ class ObstacleFx {
 }
 
 class _Pending {
-  _Pending(this.statuses, this.flasks, this.landsAt);
+  _Pending(this.statuses, this.slots, this.flasks, this.landsAt, this.settle);
 
   final List<ObstacleStatus> statuses;
+  final List<int>? slots;
+
+  /// From landing until the source is back home.
+  final double settle;
   final Set<int> flasks;
   final double landsAt;
 }
