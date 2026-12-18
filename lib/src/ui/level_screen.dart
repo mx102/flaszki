@@ -19,7 +19,7 @@ import 'bottom_bar.dart';
 import 'dead_end_banner.dart';
 import 'frozen_color_chip.dart';
 import 'goal_queue_strip.dart';
-import 'hidden_intro_banner.dart';
+import 'intro_banner.dart';
 import 'restart_popup.dart';
 import 'style/style_a.dart';
 
@@ -48,8 +48,8 @@ class LevelScreen extends StatefulWidget {
     this.deadEndRunner,
     this.audio,
     this.onJuice,
-    this.hiddenIntroSeen = false,
-    this.onHiddenIntroDismissed,
+    this.introsSeen = const {},
+    this.onIntroDismissed,
     this.smokeDrift = false,
     this.warningPulse = false,
   });
@@ -79,12 +79,15 @@ class LevelScreen extends StatefulWidget {
   /// reverse reflow) as they play; see [JuiceCueKind].
   final void Function(JuiceCue cue)? onJuice;
 
-  /// The Hidden Layers explanation was already dismissed (PRD v1.1 §4.4);
-  /// else it shows on the first Level opened with Hidden Layers.
-  final bool hiddenIntroSeen;
+  /// First-time explanations already dismissed; any other shows at the
+  /// start of a Level carrying what it explains (Hidden Layers: PRD v1.1
+  /// §4.4; an Obstacle kind: PRD v1.2 §5.9). One at a time: an Obstacle's
+  /// wins over Hidden Layers'.
+  final Set<Intro> introsSeen;
 
-  /// The explanation was dismissed, by OK or by the first Pour.
-  final VoidCallback? onHiddenIntroDismissed;
+  /// [Intro] was dismissed: by OK; Hidden Layers' by the first Pour; an
+  /// Obstacle's by the first Pour after its strike or by its Cancel.
+  final void Function(Intro intro)? onIntroDismissed;
 
   /// Hidden Layer smoke drifts softly (PRD v1.1 §4.1) while any remain,
   /// unless the platform asks to reduce animations. Off = still smoke and
@@ -118,8 +121,10 @@ class _LevelScreenState extends State<LevelScreen>
   final _solvedPortal = OverlayPortalController()..show();
   bool _advancing = false;
   bool _built = false;
-  late bool _introSeen = widget.hiddenIntroSeen;
-  bool _introShowing = false;
+  late final Set<Intro> _introsSeen = {...widget.introsSeen};
+
+  /// The first-time explanation showing, if any.
+  Intro? _intro;
 
   // Juice (#27): a view layer; the Game is already updated on tap.
   late final Juice _juice = Juice(
@@ -187,7 +192,7 @@ class _LevelScreenState extends State<LevelScreen>
       _solvedTimer = null;
       _juice.clear();
       _obstacles.reset(game.obstacles, slots: game.slots);
-      _introShowing = !_introSeen && game.level.hidden.isNotEmpty;
+      _intro = _introFor(game.level);
     });
     _deadEnd.stateChanged(_play!.game.state);
     widget.onLevelStarted?.call(_levelNumber, _play!.game);
@@ -213,7 +218,7 @@ class _LevelScreenState extends State<LevelScreen>
       }
       if (effect is Poured) _startPour(effect);
     });
-    if (effect is Poured) _dismissIntro();
+    if (effect is Poured && _pourDismissesIntro(play.game)) _dismissIntro();
     if (effect is Poured) {
       _deadEnd.stateChanged(play.game.state, afterPour: true);
       widget.onGameChanged?.call(play.game);
@@ -221,13 +226,35 @@ class _LevelScreenState extends State<LevelScreen>
     }
   }
 
+  Intro? _introFor(Level level) {
+    final obstacle = level.obstacles.isEmpty
+        ? null
+        : Intro.of(level.obstacles.first);
+    if (obstacle != null && !_introsSeen.contains(obstacle)) return obstacle;
+    if (level.hidden.isNotEmpty && !_introsSeen.contains(Intro.hiddenLayers)) {
+      return Intro.hiddenLayers;
+    }
+    return null;
+  }
+
+  /// Hidden Layers': any Pour. An Obstacle's (PRD v1.2 §5.9): the first
+  /// Pour after its strike, or the one that Cancels it; not those before.
+  bool _pourDismissesIntro(Game game) {
+    final intro = _intro;
+    if (intro == null || intro == Intro.hiddenLayers) return true;
+    final first = game.obstacles.first;
+    return game.pours.length > first.obstacle.k ||
+        first.phase == ObstaclePhase.cancelled;
+  }
+
   void _dismissIntro() {
-    if (!_introShowing) return;
+    final intro = _intro;
+    if (intro == null) return;
     setState(() {
-      _introShowing = false;
-      _introSeen = true;
+      _intro = null;
+      _introsSeen.add(intro);
     });
-    widget.onHiddenIntroDismissed?.call();
+    widget.onIntroDismissed?.call(intro);
   }
 
   /// Hidden Layers before the Pour stay smoke for the whole Pour; any it
@@ -506,12 +533,15 @@ class _LevelScreenState extends State<LevelScreen>
                             ),
                           ),
                         // Same slot; gone by the first Pour a Dead End needs.
-                        if (_introShowing && !_deadEnd.showing)
+                        if (_intro != null && !_deadEnd.showing)
                           Positioned(
                             left: boardPadding,
                             right: boardPadding,
                             bottom: bottomBarHeight + boardPadding,
-                            child: HiddenIntroBanner(onOk: _dismissIntro),
+                            child: IntroBanner(
+                              intro: _intro!,
+                              onOk: _dismissIntro,
+                            ),
                           ),
                       ],
                     ),

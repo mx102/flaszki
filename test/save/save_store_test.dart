@@ -125,6 +125,30 @@ void main() {
     expect(seen, isNot(const Settings()));
   });
 
+  test('Obstacle intro "seen" flags: default false when missing, persist, '
+      'settings stay schemaVersion 2', () {
+    const none = Settings();
+    expect(none.frozenFlaskIntroSeen, isFalse);
+    expect(none.frozenColorIntroSeen, isFalse);
+    expect(none.shuffleIntroSeen, isFalse);
+    // A v1.1 settings blob has none of them.
+    expect(
+      Settings.fromJson(const {'hiddenIntroSeen': true}),
+      const Settings(hiddenIntroSeen: true),
+    );
+    for (final seen in const [
+      Settings(frozenFlaskIntroSeen: true),
+      Settings(frozenColorIntroSeen: true),
+      Settings(shuffleIntroSeen: true),
+    ]) {
+      disk = MemoryStore();
+      expect(seen, isNot(none));
+      launch().saveSettings(seen);
+      expect(launch().initial.settings, seen);
+      expect(jsonDecode(disk.data['settings']!)['schemaVersion'], 2);
+    }
+  });
+
   test('settings round-trip', () {
     const custom = Settings(colorblindPatterns: true, sound: false);
     launch().saveSettings(custom);

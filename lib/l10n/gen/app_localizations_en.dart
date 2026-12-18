@@ -61,5 +61,17 @@ class AppLocalizationsEn extends AppLocalizations {
       '? hides a Color. It shows once it reaches the top.';
 
   @override
+  String get frozenFlaskIntro =>
+      'At 0, the Flask marked ❄ freezes: nothing pours in or out for a few Pours.';
+
+  @override
+  String get frozenColorIntro =>
+      'At 0, the Color marked ❄ freezes: it can\'t be poured for a few Pours.';
+
+  @override
+  String get shuffleIntro =>
+      'At 0 on ⇄, some Flasks swap places. What\'s inside stays.';
+
+  @override
   String get ok => 'OK';
 }
