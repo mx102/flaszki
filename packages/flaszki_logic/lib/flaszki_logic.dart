@@ -10,5 +10,6 @@ export 'src/dead_end.dart';
 export 'src/game.dart';
 export 'src/generator.dart';
 export 'src/level.dart' hide listEquals;
+export 'src/obstacle.dart' hide validateObstacleSchedule;
 export 'src/prng.dart' show Prng, maxPrngBound;
 export 'src/solver.dart';

@@ -1,5 +1,6 @@
 import 'board_state.dart';
 import 'level.dart';
+import 'obstacle.dart';
 
 /// One Pour in the log: stable Flask indices (positions in the Level).
 class Pour {
@@ -22,12 +23,14 @@ class Pour {
 /// A Level in play: initial snapshot + Pour log (PRD §2, §7, ADR 0005).
 /// Current [state] is the snapshot with the log replayed.
 class Game {
-  Game(this.level) : _state = BoardState.initial(level);
+  Game(this.level)
+    : _state = BoardState.initial(level),
+      _goneAt = List.filled(level.obstacles.length, null);
 
   /// Restores from [toJson] output by replaying the Pour log; revealed =
   /// stored `revealed` ∪ what the replay reveals. Throws [FormatException]
-  /// on bad shape, bad snapshot, an illegal Pour or a `revealed` entry not
-  /// in `Level.hidden`.
+  /// on bad shape, bad snapshot, an illegal Pour (Obstacles included) or a
+  /// `revealed` entry not in `Level.hidden`.
   factory Game.fromJson(Object? json) {
     if (json is! Map) throw const FormatException('Game: not a map');
     final pours = json['pours'];
@@ -106,11 +109,53 @@ class Game {
   /// revealed nothing.
   List<LayerPosition> get lastRevealed => _lastRevealed;
 
-  /// Applies and logs a Pour; returns null (nothing logged) if illegal.
+  /// Per Obstacle of the Level: the Pour count at which its target went for
+  /// good, or null. A pure function of the log (trimmed on Undo).
+  final List<int?> _goneAt;
+
+  /// State of every Obstacle of the Level, in schedule order.
+  List<ObstacleStatus> get obstacles => [
+    for (var i = 0; i < level.obstacles.length; i++)
+      ObstacleStatus.at(level.obstacles[i], _pours.length, _goneAt[i]),
+  ];
+
+  /// The Obstacle whose Countdown shows: the first one not yet released or
+  /// Cancelled (PRD v1.2 §2.8). Null when none is left.
+  ObstacleStatus? get currentObstacle {
+    for (final s in obstacles) {
+      if (s.isLive) return s;
+    }
+    return null;
+  }
+
+  Iterable<Obstacle> get _active => [
+    for (final s in obstacles)
+      if (s.phase == ObstaclePhase.active) s.obstacle,
+  ];
+
+  /// Whether an active Obstacle forbids pouring out of Flask [flask].
+  bool isSourceBlocked(int flask) =>
+      _active.any((o) => o.blocksSource(_state, flask));
+
+  /// Whether an active Obstacle forbids pouring into Flask [flask].
+  bool isTargetBlocked(int flask) =>
+      _active.any((o) => o.blocksTarget(_state, flask));
+
+  /// Applies and logs a Pour; returns null (nothing logged) if illegal or
+  /// blocked by an active Obstacle.
   PourOutcome? pour(int from, int to) {
-    if (!_state.canPour(from, to)) return null;
+    if (!_state.canPour(from, to) ||
+        isSourceBlocked(from) ||
+        isTargetBlocked(to)) {
+      return null;
+    }
     final r = _state.pour(from, to);
     _pours.add(Pour(from, to));
+    for (var i = 0; i < _goneAt.length; i++) {
+      if (_goneAt[i] == null && level.obstacles[i].isGone(r.state)) {
+        _goneAt[i] = _pours.length;
+      }
+    }
     final now = <LayerPosition>[];
     // Unrevealed Layers never moved, so their current and snapshot
     // positions agree; [shown] is where a revealed one sits after the Pour.
@@ -145,6 +190,9 @@ class Game {
   void undo() {
     if (_pours.isEmpty) return;
     _pours.removeLast();
+    for (var i = 0; i < _goneAt.length; i++) {
+      if ((_goneAt[i] ?? 0) > _pours.length) _goneAt[i] = null;
+    }
     _state = _replay(level, _pours);
     _lastRevealed = const [];
   }
@@ -153,6 +201,7 @@ class Game {
   /// hides every Hidden Layer again.
   void restart() {
     _pours.clear();
+    _goneAt.fillRange(0, _goneAt.length, null);
     _revealed.clear();
     _lastRevealed = const [];
     _state = BoardState.initial(level);
