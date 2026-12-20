@@ -74,4 +74,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ok => 'OK';
+
+  @override
+  String get jumpPin => 'PIN';
+
+  @override
+  String get jumpWrongPin => 'Wrong PIN';
+
+  @override
+  String get jumpLevel => 'Jump to Level';
+
+  @override
+  String get jumpLevelRange => '1–9999';
 }

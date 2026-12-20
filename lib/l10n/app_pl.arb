@@ -19,5 +19,9 @@
   "frozenFlaskIntro": "Gdy ❄ dojdzie do 0, oznaczona flaszka zamarznie: przez kilka ruchów nic nie wleje się ani nie wyleje.",
   "frozenColorIntro": "Gdy ❄ dojdzie do 0, oznaczony kolor zamarznie: przez kilka ruchów nie da się go przelać.",
   "shuffleIntro": "Gdy ⇄ dojdzie do 0, część flaszek zamieni się miejscami. Zawartość zostaje.",
-  "ok": "OK"
+  "ok": "OK",
+  "jumpPin": "PIN",
+  "jumpWrongPin": "Zły PIN",
+  "jumpLevel": "Przejdź do poziomu",
+  "jumpLevelRange": "1–9999"
 }

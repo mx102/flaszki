@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flaszki_logic/flaszki_logic.dart' show Game;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,6 +9,7 @@ import 'src/play/level_sequencer.dart';
 import 'src/l10n.dart';
 import 'src/save/save_store.dart';
 import 'src/ui/color_fill.dart';
+import 'src/ui/level_jump_dialog.dart';
 import 'src/ui/level_screen.dart';
 import 'src/ui/settings_sheet.dart';
 import 'src/ui/style/backdrop_painter.dart';
@@ -29,6 +31,7 @@ class FlaszkiApp extends StatefulWidget {
     this.audioOut,
     this.smokeDrift = false,
     this.warningPulse = false,
+    this.jumpPin = kJumpPin,
   });
 
   final LevelSource levelSource;
@@ -55,6 +58,9 @@ class FlaszkiApp extends StatefulWidget {
   /// Countdown pill pulses at n = 1 (PRD v1.2 §5.2); off in tests so they
   /// settle.
   final bool warningPulse;
+
+  /// Level Jump PIN (ADR 0005 v1.3 amendment); empty = Level Jump off.
+  final String jumpPin;
 
   @override
   State<FlaszkiApp> createState() => _FlaszkiAppState();
@@ -91,11 +97,42 @@ class _FlaszkiAppState extends State<FlaszkiApp> {
     super.dispose();
   }
 
+  /// Level in play, reported by the Level screen.
+  late int _levelNumber = _startLevel;
+
+  int get _startLevel => widget.save?.initial.levelNumber ?? widget.startLevel;
+
+  /// Target of the last Level Jump; `null` = none yet (resume the save).
+  int? _jumpedTo;
+
+  /// Bumped on every Level Jump: a new Level screen starts Level N fresh.
+  int _jumps = 0;
+
+  void _levelStarted(int n, Game game) {
+    _levelNumber = n;
+    widget.save?.levelStarted(n, game);
+  }
+
+  Future<void> _levelJump(BuildContext context) async {
+    final n = await showLevelJumpDialog(
+      context,
+      pin: widget.jumpPin,
+      current: _levelNumber,
+    );
+    if (n == null || !mounted) return;
+    _nav.currentState!.popUntil((r) => r.isFirst);
+    setState(() {
+      _jumpedTo = n;
+      _jumps++;
+    });
+  }
+
   void _openSettings() => showSettingsSheet(
     _nav.currentContext!,
     settings: _settings,
     openUrl: widget.openUrl,
     version: widget.version,
+    onLevelJump: widget.jumpPin.isEmpty ? null : _levelJump,
   );
 
   @override
@@ -138,11 +175,13 @@ class _FlaszkiAppState extends State<FlaszkiApp> {
               width: math.min(box.maxWidth, box.maxHeight * kPortraitAspect),
               height: box.maxHeight,
               child: LevelScreen(
+                key: ValueKey(_jumps),
                 levelSource: widget.levelSource,
-                startLevel:
-                    widget.save?.initial.levelNumber ?? widget.startLevel,
-                initialGame: widget.save?.initial.game,
-                onLevelStarted: widget.save?.levelStarted,
+                startLevel: _jumpedTo ?? _startLevel,
+                initialGame: _jumpedTo == null
+                    ? widget.save?.initial.game
+                    : null,
+                onLevelStarted: _levelStarted,
                 onGameChanged: widget.save?.gameChanged,
                 onSolved: widget.save?.solved,
                 onOpenSettings: _openSettings,

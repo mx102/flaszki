@@ -12,6 +12,9 @@ final privacyUri = Uri.parse('https://flaszki.pages.dev/PRIVACY.md');
 /// Opens a URL outside the app (default: `url_launcher`'s `launchUrl`).
 typedef UrlOpener = Future<bool> Function(Uri url);
 
+/// Starts a Level Jump from [context] (ADR 0005 v1.3 amendment).
+typedef LevelJumpOpener = void Function(BuildContext context);
+
 /// Settings sheet (PRD §4.6). Back/Esc close it (modal route). Every toggle
 /// goes straight to [settings] (the app persists it).
 Future<void> showSettingsSheet(
@@ -19,12 +22,17 @@ Future<void> showSettingsSheet(
   required ValueNotifier<Settings> settings,
   required UrlOpener openUrl,
   String? version,
+  LevelJumpOpener? onLevelJump,
 }) => showModalBottomSheet<void>(
   context: context,
   backgroundColor: StyleA.skyTop,
   showDragHandle: true,
-  builder: (context) =>
-      SettingsSheet(settings: settings, openUrl: openUrl, version: version),
+  builder: (context) => SettingsSheet(
+    settings: settings,
+    openUrl: openUrl,
+    version: version,
+    onLevelJump: onLevelJump,
+  ),
 );
 
 class SettingsSheet extends StatelessWidget {
@@ -33,11 +41,15 @@ class SettingsSheet extends StatelessWidget {
     required this.settings,
     required this.openUrl,
     this.version,
+    this.onLevelJump,
   });
 
   final ValueNotifier<Settings> settings;
   final UrlOpener openUrl;
   final String? version;
+
+  /// Hidden: long press on Open-source licenses; `null` = off.
+  final LevelJumpOpener? onLevelJump;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -66,7 +78,11 @@ class SettingsSheet extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => CreditsPage(version: version, openUrl: openUrl),
+                builder: (_) => CreditsPage(
+                  version: version,
+                  openUrl: openUrl,
+                  onLevelJump: onLevelJump,
+                ),
               ),
             ),
           ),
@@ -90,10 +106,13 @@ class SettingsSheet extends StatelessWidget {
 
 /// `CREDITS.md` (bundled asset) + Flutter's license page.
 class CreditsPage extends StatelessWidget {
-  const CreditsPage({super.key, this.version, this.openUrl});
+  const CreditsPage({super.key, this.version, this.openUrl, this.onLevelJump});
 
   final String? version;
   final UrlOpener? openUrl;
+
+  /// Hidden: long press on Open-source licenses; `null` = off.
+  final LevelJumpOpener? onLevelJump;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -112,6 +131,9 @@ class CreditsPage extends StatelessWidget {
                 applicationName: 'Flaszki',
                 applicationVersion: version,
               ),
+              onLongPress: onLevelJump == null
+                  ? null
+                  : () => onLevelJump!(context),
               child: Text(context.l10n.openSourceLicenses),
             ),
           ),

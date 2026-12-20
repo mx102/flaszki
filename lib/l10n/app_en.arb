@@ -42,5 +42,13 @@
   "shuffleIntro": "At 0 on ⇄, some Flasks swap places. What's inside stays.",
   "@shuffleIntro": {"description": "First-time explanation banner on the first Level with a Shuffle Obstacle (⇄ = its Countdown pill)."},
   "ok": "OK",
-  "@ok": {"description": "Dismisses the first-time explanation banner."}
+  "@ok": {"description": "Dismisses the first-time explanation banner."},
+  "jumpPin": "PIN",
+  "@jumpPin": {"description": "Hidden tester tool (Level Jump): field for the 4-digit PIN."},
+  "jumpWrongPin": "Wrong PIN",
+  "@jumpWrongPin": {"description": "Level Jump: error under the PIN field."},
+  "jumpLevel": "Jump to Level",
+  "@jumpLevel": {"description": "Level Jump: field for the Level Number to jump to."},
+  "jumpLevelRange": "1–9999",
+  "@jumpLevelRange": {"description": "Level Jump: error when the Level Number is outside 1–9999."}
 }

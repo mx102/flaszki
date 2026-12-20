@@ -19,6 +19,9 @@ _Avoid_: hidden color, mystery layer
 
 **Level Number**: the player's progress counter; also determines the Level's content.
 
+**Level Jump**: setting the Level Number directly, a hidden tester tool behind a PIN. Starts that Level fresh and replaces the player's progress.
+_Avoid_: level select, cheat
+
 **Goal Queue**: ordered list of Colors shown at the top of the screen; the player must complete a Flask of the first Color in the queue next.
 _Avoid_: target list, objectives
 A Color may appear in the Goal Queue more than once. Only the next 4 entries are shown.

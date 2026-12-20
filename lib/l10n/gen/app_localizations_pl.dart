@@ -74,4 +74,16 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get ok => 'OK';
+
+  @override
+  String get jumpPin => 'PIN';
+
+  @override
+  String get jumpWrongPin => 'Zły PIN';
+
+  @override
+  String get jumpLevel => 'Przejdź do poziomu';
+
+  @override
+  String get jumpLevelRange => '1–9999';
 }

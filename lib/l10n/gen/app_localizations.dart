@@ -217,6 +217,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OK'**
   String get ok;
+
+  /// Hidden tester tool (Level Jump): field for the 4-digit PIN.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN'**
+  String get jumpPin;
+
+  /// Level Jump: error under the PIN field.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong PIN'**
+  String get jumpWrongPin;
+
+  /// Level Jump: field for the Level Number to jump to.
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to Level'**
+  String get jumpLevel;
+
+  /// Level Jump: error when the Level Number is outside 1–9999.
+  ///
+  /// In en, this message translates to:
+  /// **'1–9999'**
+  String get jumpLevelRange;
 }
 
 class _AppLocalizationsDelegate
