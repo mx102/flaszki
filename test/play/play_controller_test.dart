@@ -105,4 +105,67 @@ void main() {
       expect(pc.isSolved, isTrue, reason: 'L$n');
     }
   });
+
+  group('Frozen Flask (PRD v1.2 §3.1, §5.6)', () {
+    // Flask 2 freezes after Pour #1 for 2 Pours.
+    Level frozen() => Level(
+      flasks: [
+        Flask([0, 0, 0, 1]),
+        Flask([1, 1, 1, 0]),
+        Flask([]),
+        Flask([]),
+      ],
+      goalQueue: [0, 1],
+      obstacles: [const FrozenFlask(k: 1, d: 2, flask: 2)],
+    );
+
+    setUp(() {
+      c = PlayController(Game(frozen()));
+      c.tapFlask(0);
+      c.tapFlask(2); // Pour #1: strike, Flask 2 = [b]
+    });
+
+    test('tapping the frozen Flask as source is a frozen reject', () {
+      final e = c.tapFlask(2);
+      expect(e, isA<RejectedFrozen>().having((r) => r.flask, 'flask', 2));
+      expect(c.selected, isNull);
+    });
+
+    test('an empty frozen Flask tapped as the source is a frozen reject', () {
+      final level = frozen();
+      final e = PlayController(
+        Game(
+          Level(
+            flasks: level.flasks,
+            goalQueue: level.goalQueue,
+            obstacles: [const FrozenFlask(k: 1, d: 2, flask: 3)],
+          ),
+        ),
+      );
+      e.tapFlask(0);
+      e.tapFlask(2); // Pour #1: strike, Flask 3 frozen and empty
+      expect(
+        e.tapFlask(3),
+        isA<RejectedFrozen>().having((r) => r.flask, 'flask', 3),
+      );
+      expect(e.selected, isNull);
+    });
+
+    test('choosing the frozen Flask as target is a frozen reject and '
+        'clears the selection', () {
+      c.tapFlask(1); // top a
+      final e = c.tapFlask(2);
+      expect(e, isA<RejectedFrozen>().having((r) => r.flask, 'flask', 2));
+      expect(c.selected, isNull);
+      expect(c.game.pours, [const Pour(0, 2)]);
+    });
+
+    test('a frozen reject wins over an ordinary illegal Pour', () {
+      c.tapFlask(1);
+      expect(c.tapFlask(3), isA<Poured>()); // Pour #2, Flask 3 not frozen
+      c.tapFlask(0); // top a onto b: illegal anyway
+      expect(c.tapFlask(2), isA<RejectedFrozen>());
+      expect(c.selected, isNull);
+    });
+  });
 }

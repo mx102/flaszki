@@ -25,7 +25,12 @@ jobs:
           channel: stable
           flutter-version-file: pubspec.yaml # environment.flutter pin
           cache: true
-      - run: flutter build web --wasm --release
+      - name: Build web
+        env:
+          JUMP_PIN: ${{ secrets.JUMP_PIN }}
+        run: |
+          tool/check_jump_pin.sh
+          flutter build web --wasm --release --dart-define=JUMP_PIN="$JUMP_PIN"
       - name: Serve PRIVACY.md on the site
         run: cp PRIVACY.md build/web/PRIVACY.md
       - uses: cloudflare/wrangler-action@v3

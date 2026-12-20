@@ -87,9 +87,11 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          JUMP_PIN: ${{ secrets.JUMP_PIN }}
         run: |
-          flutter build appbundle --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
-          flutter build apk --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
+          tool/check_jump_pin.sh
+          flutter build appbundle --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=JUMP_PIN="$JUMP_PIN"
+          flutter build apk --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER" --dart-define=JUMP_PIN="$JUMP_PIN"
           mkdir -p dist
           cp build/app/outputs/bundle/release/app-release.aab "dist/flaszki-$BUILD_NAME.aab"
           cp build/app/outputs/flutter-apk/app-release.apk "dist/flaszki-$BUILD_NAME.apk"

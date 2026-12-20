@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flaszki/src/audio/game_audio.dart';
 import 'package:flaszki/src/play/play_controller.dart';
 import 'package:flaszki/src/ui/anim/juice.dart';
+import 'package:flaszki/src/ui/anim/obstacle_fx.dart';
 import 'package:flaszki_logic/flaszki_logic.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,6 +30,37 @@ void main() {
     audio.tap(const Deselected());
     audio.tap(const Ignored());
     expect(out.sfx, [Sfx.invalid]);
+  });
+
+  test('a tap on something frozen plays an ice clink, not the invalid '
+      'tap', () {
+    audio.tap(const RejectedFrozen(2));
+    expect(out.sfx, [Sfx.frozenTap]);
+  });
+
+  group('Obstacle cues (PRD v1.2 §7)', () {
+    const frozen = FrozenFlask(k: 3, d: 2, flask: 1);
+
+    test('warning ticks, strike cracks, release drips; Cancel is '
+        'silent', () {
+      audio.obstacle(const ObstacleCue(ObstacleCueKind.warning, frozen));
+      audio.obstacle(const ObstacleCue(ObstacleCueKind.strike, frozen));
+      audio.obstacle(const ObstacleCue(ObstacleCueKind.release, frozen));
+      audio.obstacle(const ObstacleCue(ObstacleCueKind.cancel, frozen));
+      expect(out.sfx, [Sfx.obstacleWarning, Sfx.freeze, Sfx.thaw]);
+    });
+
+    test('a Shuffle strike whooshes, not an ice crack', () {
+      final shuffle = Shuffle(k: 2, cycle: const [0, 1, 2]);
+      audio.obstacle(ObstacleCue(ObstacleCueKind.strike, shuffle));
+      expect(out.sfx, [Sfx.shuffle]);
+    });
+
+    test('Obstacle sounds have variants', () {
+      for (final s in [Sfx.freeze, Sfx.frozenTap, Sfx.shuffle]) {
+        expect(s.variants, inInclusiveRange(2, 3), reason: '$s');
+      }
+    });
   });
 
   test('Undo plays a swish; Restart is silent', () {

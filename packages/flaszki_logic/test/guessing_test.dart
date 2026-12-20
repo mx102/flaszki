@@ -198,4 +198,26 @@ void main() {
       expect(m.capHits, 0);
     });
   });
+  group('with Obstacles', () {
+    // Pour 1→0 strikes a Frozen Flask on 2; then no Pour is allowed until
+    // the release, and none is left after it either.
+    final frozen = Level(
+      flasks: [
+        Flask([0, 0, 0]),
+        Flask([1, 1, 1, 0]),
+        Flask([1]),
+      ],
+      goalQueue: [1, 0],
+      hidden: [(1, 0)],
+      obstacles: const [FrozenFlask(k: 1, d: 2, flask: 2)],
+    );
+
+    test('a Pour an active Obstacle forbids is no option', () {
+      final view = PlayerView(frozen).after(const Pour(1, 0));
+      expect(view.pourCount, 1);
+      final a = sampleArrangements(view, k: 4, rng: Prng.seed([1]));
+      expect(a.pourCount, 1);
+      expect(judge(a).forcedGuess, isTrue);
+    });
+  });
 }

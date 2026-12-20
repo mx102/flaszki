@@ -1,6 +1,7 @@
 // PRD v1.1 §4.1 / §4.2: the board draws the Game's Hidden Layers as smoke;
 // Restart brings the smoke back instantly and silently.
 import 'package:flaszki/src/audio/game_audio.dart';
+import 'package:flaszki/src/intro.dart';
 import 'package:flaszki/src/l10n.dart';
 import 'package:flaszki/src/ui/level_screen.dart';
 import 'package:flaszki/src/ui/style/flask_painter.dart';
@@ -62,9 +63,9 @@ Future<FakeAudioOut> _pump(
             report: const SolveReport(Solvability.solvable, 0, 0, null),
           ),
         ),
-        deadEndRunner: (s) => SynchronousFuture(isDeadEnd(s)),
+        deadEndRunner: (q) => SynchronousFuture(q.isDeadEnd),
         audio: GameAudio(out, enabled: () => true, seed: 1),
-        hiddenIntroSeen: true,
+        introsSeen: Intro.values.toSet(),
         smokeDrift: smokeDrift,
       ),
     ),

@@ -1,3 +1,2 @@
-Nowość: ukryte warstwy. Niektóre warstwy są na początku ukryte pod dymem ze znakiem "?" i odsłaniają się, gdy znajdą się na wierzchu albo gdy je przelejesz.
-Restart pyta teraz o potwierdzenie.
-Poprawki wizualne.
+Nowość po poziomie 250: przeszkody. Odliczanie zapowiada zamarzniętą flaszkę (nic nie wleje się ani nie wyleje), zamarznięty kolor (nie da się go przelać) albo tasowanie (część flaszek zamienia się miejscami, zawartość zostaje).
+Każdy poziom nadal da się rozwiązać; Cofnij i Od nowa działają jak dotąd.

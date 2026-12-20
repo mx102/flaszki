@@ -11,38 +11,80 @@ import 'package:flaszki_logic/flaszki_logic.dart';
 class PlayerView {
   PlayerView(Level level)
     : state = BoardState.initial(level),
-      hidden = {...level.hidden};
+      hidden = {...level.hidden},
+      obstacles = level.obstacles,
+      pourCount = 0;
 
-  PlayerView._(this.state, this.hidden);
+  PlayerView._(this.state, this.hidden, this.obstacles, this.pourCount);
 
   final BoardState state;
   final Set<LayerPosition> hidden;
+
+  /// The Level's Obstacle schedule (stable Flask indices).
+  final List<Obstacle> obstacles;
+
+  /// Pours made to reach [state].
+  final int pourCount;
 
   /// The view after the legal Pour [p], with Hidden Layers revealed when
   /// they move, become the top Layer, or their Flask becomes Completed.
   PlayerView after(Pour p) {
     final next = state.pour(p.from, p.to).state;
     final srcTop = next.flasks[p.from].layers.length - 1;
-    return PlayerView._(next, {
-      for (final h in hidden)
-        if (!(h.$1 == p.from && h.$2 >= srcTop) &&
-            !next.flasks[h.$1].isCompleted)
-          h,
-    });
+    return PlayerView._(
+      next,
+      {
+        for (final h in hidden)
+          if (!(h.$1 == p.from && h.$2 >= srcTop) &&
+              !next.flasks[h.$1].isCompleted)
+            h,
+      },
+      obstacles,
+      pourCount + 1,
+    );
   }
 }
 
 /// Sampled Hidden Layer arrangements of one state, each as a Level of the
-/// on-board Flasks (sealed ones dropped) and the remaining Goal Queue.
+/// on-board Flasks (sealed ones dropped), the remaining Goal Queue and the
+/// Obstacles that can still restrict (Flask targets renumbered).
 class Arrangements {
-  Arrangements(this.flaskIndex, this.levels);
+  Arrangements(this.flaskIndex, this.levels, {this.pourCount = 0});
 
   /// Stable Flask index of each Flask in [levels] (on-board order).
   final List<int> flaskIndex;
 
   /// The true arrangement first, then distinct sampled ones.
   final List<Level> levels;
+
+  /// Pours made to reach the state; Obstacle `k`s count from the Level
+  /// start.
+  final int pourCount;
 }
+
+/// [obstacles] on the on-board Flasks [onBoard]: Frozen Flasks on a sealed
+/// target are gone and Shuffles change nothing, so both are dropped.
+List<Obstacle> _onBoardObstacles(List<Obstacle> obstacles, List<int> onBoard) =>
+    [
+      for (final o in obstacles)
+        switch (o) {
+          FrozenFlask(:final k, :final d, :final flask)
+              when onBoard.contains(flask) =>
+            FrozenFlask(k: k, d: d, flask: onBoard.indexOf(flask)),
+          FrozenColor() => o,
+          _ => null,
+        },
+    ].nonNulls.toList();
+
+/// Whether an active Obstacle forbids Pour [p] after [pourCount] Pours.
+bool _blocked(BoardState s, List<Obstacle> obstacles, int pourCount, Pour p) =>
+    obstacles.any(
+      (o) =>
+          pourCount >= o.k &&
+          pourCount < o.k + o.duration &&
+          !o.isGone(s) &&
+          (o.blocksSource(s, p.from) || o.blocksTarget(s, p.to)),
+    );
 
 /// Up to [k] arrangements consistent with [view]: the true one plus random
 /// shuffles of the Hidden Layers' Colors over the "?" positions, kept only
@@ -61,8 +103,12 @@ Arrangements sampleArrangements(
   ];
   final truth = [for (final f in onBoard) s.flasks[f].layers];
   final slots = [for (final (f, j) in view.hidden) (onBoard.indexOf(f), j)];
-  Level toLevel(List<List<int>> flasks) =>
-      Level(flasks: flasks.map(Flask.new), goalQueue: s.goalQueue);
+  final obstacles = _onBoardObstacles(view.obstacles, onBoard);
+  Level toLevel(List<List<int>> flasks) => Level(
+    flasks: flasks.map(Flask.new),
+    goalQueue: s.goalQueue,
+    obstacles: obstacles,
+  );
   final levels = [toLevel(truth)];
   final seen = {levels.first};
   final colors = [for (final (f, j) in slots) truth[f][j]];
@@ -77,11 +123,16 @@ Arrangements sampleArrangements(
     final l = toLevel(flasks);
     if (seen.contains(l)) continue;
     if (slots.any((p) => l.flasks[p.$1].isCompleted)) continue;
-    if (solve(BoardState.initial(l)).result != Solvability.solvable) continue;
+    final r = solve(
+      BoardState.initial(l),
+      obstacles: obstacles,
+      pourCount: view.pourCount,
+    );
+    if (r.result != Solvability.solvable) continue;
     seen.add(l);
     levels.add(l);
   }
-  return Arrangements(onBoard, levels);
+  return Arrangements(onBoard, levels, pourCount: view.pourCount);
 }
 
 /// Verdict on one state.
@@ -97,15 +148,20 @@ class Verdict {
 }
 
 /// Judges the state [a] samples: a Pour is safe if no arrangement makes it
-/// a Dead End (exact solver; a cap hit counts as safe). [tryFirst] (stable
-/// indices, e.g. the solver's next Pour) is tried before the others.
+/// a Dead End (exact solver playing the Obstacle schedule, PRD v1.2 §6; a
+/// cap hit counts as safe). Pours an active Obstacle forbids are no option.
+/// [tryFirst] (stable indices, e.g. the solver's next Pour) is tried before
+/// the others.
 Verdict judge(Arrangements a, {Pour? tryFirst, int nodeCap = defaultNodeCap}) {
   final boards = [for (final l in a.levels) BoardState.initial(l)];
+  final obstacles = a.levels.first.obstacles;
   final n = a.flaskIndex.length;
   final pours = [
     for (var s = 0; s < n; s++)
       for (var d = 0; d < n; d++)
-        if (boards.first.canPour(s, d)) Pour(s, d),
+        if (boards.first.canPour(s, d) &&
+            !_blocked(boards.first, obstacles, a.pourCount, Pour(s, d)))
+          Pour(s, d),
   ];
   if (tryFirst != null) {
     final first = Pour(
@@ -122,6 +178,8 @@ Verdict judge(Arrangements a, {Pour? tryFirst, int nodeCap = defaultNodeCap}) {
         b.pour(p.from, p.to).state,
         nodeCap: nodeCap,
         visited: VisitedKey.exact,
+        obstacles: obstacles,
+        pourCount: a.pourCount + 1,
       ).result;
       if (r == Solvability.unknown) capHits++;
       if (r == Solvability.unsolvable) {

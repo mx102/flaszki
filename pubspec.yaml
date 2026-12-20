@@ -1,12 +1,12 @@
 name: flaszki
 description: "Flaszki: a fluid-sorting puzzle game."
 publish_to: 'none'
-version: 1.1.0+1
+version: 1.2.0+1
 
 environment:
   sdk: ^3.14.0
   # Exact pin: CI reads it (flutter-action `flutter-version-file`).
-  flutter: 3.50.0
+  flutter: 3.50.1
 
 workspace:
   - packages/flaszki_logic

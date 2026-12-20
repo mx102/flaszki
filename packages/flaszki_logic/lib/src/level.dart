@@ -1,3 +1,5 @@
+import 'obstacle.dart';
+
 /// Number of distinct Colors in the game; Color ids are `0..maxColors-1`.
 const int maxColors = 12;
 
@@ -59,20 +61,24 @@ Map<int, Set<int>> layersByFlask(Iterable<LayerPosition> positions) {
 }
 
 /// A Level: initial Flasks plus Goal Queue (head first), plus the positions
-/// of its Hidden Layers (PRD v1.1 §3.3). Immutable.
+/// of its Hidden Layers (PRD v1.1 §3.3) and its Obstacles (PRD v1.2).
+/// Immutable.
 class Level {
   Level({
     required Iterable<Flask> flasks,
     required Iterable<int> goalQueue,
     Iterable<LayerPosition> hidden = const [],
+    Iterable<Obstacle> obstacles = const [],
   }) : flasks = List.unmodifiable(flasks),
        goalQueue = List.unmodifiable(goalQueue),
-       hidden = List.unmodifiable(hidden.toList()..sort(compareLayerPositions));
+       hidden = List.unmodifiable(hidden.toList()..sort(compareLayerPositions)),
+       obstacles = List.unmodifiable(obstacles);
 
-  /// Parses `{flasks: [[int]], goalQueue: [int], hidden?: [[int, int]]}`.
-  /// Throws [FormatException] on bad shape, Color ids outside 0–11, Flasks
-  /// over capacity, or a hidden position that is duplicated or not a
-  /// non-top Layer.
+  /// Parses `{flasks: [[int]], goalQueue: [int], hidden?: [[int, int]],
+  /// obstacles?: [{kind, ...}]}`. Throws [FormatException] on bad shape,
+  /// Color ids outside 0–11, Flasks over capacity, a hidden position that is
+  /// duplicated or not a non-top Layer, or a corrupt Obstacle schedule
+  /// (PRD v1.2 §8).
   factory Level.fromJson(Object? json) {
     if (json is! Map) throw const FormatException('Level: not a map');
     final flasks = json['flasks'];
@@ -97,10 +103,15 @@ class Level {
       }
       positions.add(pos);
     }
+    final obstacles = json['obstacles'] ?? const [];
+    if (obstacles is! List) throw const FormatException('Level: bad obstacles');
+    final schedule = [for (final o in obstacles) Obstacle.fromJson(o, parsed)];
+    validateObstacleSchedule(schedule);
     return Level(
       flasks: parsed,
       goalQueue: queue.map(_color),
       hidden: positions,
+      obstacles: schedule,
     );
   }
 
@@ -111,8 +122,12 @@ class Level {
   /// below Level 100.
   final List<LayerPosition> hidden;
 
-  /// `hidden` is written only when non-empty, so JSON of Levels without
-  /// Hidden Layers is byte-identical to v1.0.
+  /// Obstacle schedule in strike order. Empty below Level 250 and on
+  /// Breathers.
+  final List<Obstacle> obstacles;
+
+  /// `hidden` and `obstacles` are written only when non-empty, so JSON of
+  /// Levels without them is byte-identical to v1.0 / v1.1.
   Map<String, Object?> toJson() => {
     'flasks': [for (final f in flasks) f.layers],
     'goalQueue': goalQueue,
@@ -120,6 +135,8 @@ class Level {
       'hidden': [
         for (final (f, l) in hidden) [f, l],
       ],
+    if (obstacles.isNotEmpty)
+      'obstacles': [for (final o in obstacles) o.toJson()],
   };
 
   /// A non-top Layer of a Flask in [flasks].
@@ -148,13 +165,15 @@ class Level {
       other is Level &&
       listEquals(other.flasks, flasks) &&
       listEquals(other.goalQueue, goalQueue) &&
-      listEquals(other.hidden, hidden);
+      listEquals(other.hidden, hidden) &&
+      listEquals(other.obstacles, obstacles);
 
   @override
   int get hashCode => Object.hash(
     Object.hashAll(flasks),
     Object.hashAll(goalQueue),
     Object.hashAll(hidden),
+    Object.hashAll(obstacles),
   );
 }
 

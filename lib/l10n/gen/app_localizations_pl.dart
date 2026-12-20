@@ -61,5 +61,29 @@ class AppLocalizationsPl extends AppLocalizations {
       '? skrywa kolor. Odsłoni się, gdy znajdzie się na wierzchu.';
 
   @override
+  String get frozenFlaskIntro =>
+      'Gdy ❄ dojdzie do 0, oznaczona flaszka zamarznie: przez kilka ruchów nic nie wleje się ani nie wyleje.';
+
+  @override
+  String get frozenColorIntro =>
+      'Gdy ❄ dojdzie do 0, oznaczony kolor zamarznie: przez kilka ruchów nie da się go przelać.';
+
+  @override
+  String get shuffleIntro =>
+      'Gdy ⇄ dojdzie do 0, część flaszek zamieni się miejscami. Zawartość zostaje.';
+
+  @override
   String get ok => 'OK';
+
+  @override
+  String get jumpPin => 'PIN';
+
+  @override
+  String get jumpWrongPin => 'Zły PIN';
+
+  @override
+  String get jumpLevel => 'Przejdź do poziomu';
+
+  @override
+  String get jumpLevelRange => '1–9999';
 }

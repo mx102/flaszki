@@ -1,8 +1,9 @@
 import 'package:flaszki/app.dart';
+import 'package:flaszki/src/intro.dart';
 import 'package:flaszki/src/l10n.dart';
-import 'package:flaszki/src/ui/level_screen.dart';
 import 'package:flaszki/src/save/key_value_store.dart';
 import 'package:flaszki/src/save/save_store.dart';
+import 'package:flaszki/src/ui/level_screen.dart';
 import 'package:flaszki_logic/flaszki_logic.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,7 +72,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('hidden-intro-ok')));
     await tester.pumpAndSettle();
     expect(_intro, findsNothing);
-    expect(SaveStore(disk).initial.settings.hiddenIntroSeen, isTrue);
+    expect(
+      SaveStore(disk).initial.settings.introsSeen.contains(Intro.hiddenLayers),
+      isTrue,
+    );
 
     await launch(tester);
     expect(_intro, findsNothing);
@@ -85,7 +89,10 @@ void main() {
     expect(_intro, findsOneWidget);
     await launch(tester);
     expect(_intro, findsOneWidget);
-    expect(SaveStore(disk).initial.settings.hiddenIntroSeen, isFalse);
+    expect(
+      SaveStore(disk).initial.settings.introsSeen.contains(Intro.hiddenLayers),
+      isFalse,
+    );
   });
 
   testWidgets('first Pour dismisses; a lift alone does not', (tester) async {
@@ -96,7 +103,10 @@ void main() {
     await tester.tap(_flask(1));
     await tester.pumpAndSettle();
     expect(_intro, findsNothing);
-    expect(SaveStore(disk).initial.settings.hiddenIntroSeen, isTrue);
+    expect(
+      SaveStore(disk).initial.settings.introsSeen.contains(Intro.hiddenLayers),
+      isTrue,
+    );
     await launch(tester);
     expect(_intro, findsNothing);
   });
@@ -130,7 +140,7 @@ void main() {
               report: const SolveReport(Solvability.solvable, 0, 0, null),
             ),
           ),
-          deadEndRunner: (s) => SynchronousFuture(isDeadEnd(s)),
+          deadEndRunner: (q) => SynchronousFuture(q.isDeadEnd),
         ),
       ),
     );
@@ -176,7 +186,7 @@ void main() {
               report: const SolveReport(Solvability.solvable, 0, 0, null),
             ),
           ),
-          deadEndRunner: (s) => SynchronousFuture(isDeadEnd(s)),
+          deadEndRunner: (q) => SynchronousFuture(q.isDeadEnd),
           onGameChanged: (g) => pours.add(g.pours.length),
         ),
       ),

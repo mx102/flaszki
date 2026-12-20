@@ -1,14 +1,21 @@
 /// Dev metrics for Levels 1–N (default 500; ADR 0004). Not run in CI.
 ///
-///     dart run tool/metrics.dart [maxLevel] [--levels] [--guessing [--k=16]]
+///     dart run tool/metrics.dart [maxLevel] [--levels] [--obstacles]
+///         [--guessing [--k=16]]
 ///     dart compile exe tool/metrics.dart -o build/metrics && build/metrics
 ///
 /// Re-verifies every Level by replaying the solver's solution through `Game`
-/// (queue-order rules) and exits 1 if any Level fails. Reports per-config
-/// difficulty metrics (B − C, nodes, solution length) and wall time.
+/// (queue-order rules, Obstacles live) and exits 1 if any Level fails.
+/// Reports per-config difficulty metrics (B − C, nodes, solution length),
+/// wall time and, from Level 250, the Obstacle pass (draws, no-Obstacle
+/// fallbacks, pass ms; blank below 250).
 ///
 /// `--guessing` (opt-in, PRD v1.1 §3.4) then reports Forced Guesses along
 /// the solver's solution for Levels ≥ 100 (see `guessing.dart`).
+///
+/// `--obstacles` (opt-in, PRD v1.2 §4.3) then reports the Obstacles of
+/// Levels ≥ 250 (see `obstacle_metrics.dart`): by kind × config, the 10
+/// worst Levels by solution length Δ and, with `--levels`, per Level.
 library;
 
 import 'dart:io';
@@ -16,12 +23,16 @@ import 'dart:io';
 import 'package:flaszki_logic/flaszki_logic.dart';
 
 import 'guessing.dart';
+import 'obstacle_metrics.dart';
 
 class _Row {
-  _Row(this.n, this.g, this.ms);
+  _Row(this.n, this.g, this.ms, this.obstacleMs);
   final int n;
   final GeneratedLevel g;
   final double ms;
+
+  /// Obstacle pass wall time; null below Level 250.
+  final double? obstacleMs;
 }
 
 double _pct(List<double> xs, double p) {
@@ -30,6 +41,8 @@ double _pct(List<double> xs, double p) {
 }
 
 String _f(double x) => x.toStringAsFixed(2);
+
+T _max<T extends num>(T a, T b) => a > b ? a : b;
 
 void main(List<String> args) {
   final maxLevel =
@@ -58,24 +71,42 @@ void main(List<String> args) {
       continue;
     }
     sw.stop();
-    rows.add(_Row(n, g, sw.elapsedMicroseconds / 1000));
+    final ms = sw.elapsedMicroseconds / 1000;
+    double? obstacleMs;
+    if (n >= firstObstacleLevel) {
+      // Timed again on its own (deterministic, same result).
+      sw
+        ..reset()
+        ..start();
+      placeObstacles(n, g.level, g.report.mergeLowerBound);
+      sw.stop();
+      obstacleMs = sw.elapsedMicroseconds / 1000;
+    }
+    rows.add(_Row(n, g, ms, obstacleMs));
     final game = Game(g.level);
-    for (final p in g.report.solution!) {
+    for (final p in g.solution) {
       if (game.pour(p.from, p.to) == null) break;
     }
     if (!game.state.isSolved) failures.add('Level $n: solution does not solve');
   }
 
   if (perLevel) {
-    print('| N | config | attempts | fallback | B−C | nodes | sol len | ms |');
-    print('|---|---|---|---|---|---|---|---|');
+    print(
+      '| N | config | attempts | fallback | B−C | nodes | sol len | ms | '
+      'Obstacle draws | no-Obstacle fallback | Obstacle pass ms |',
+    );
+    print('|---|---|---|---|---|---|---|---|---|---|---|');
     for (final r in rows) {
       final p = r.g.params;
+      final o = r.obstacleMs == null
+          ? ' | | '
+          : ' ${r.g.obstacleDraws} | ${r.g.obstacleFallback} | '
+                '${_f(r.obstacleMs!)} ';
       print(
         '| ${r.n} | ${p.colorCount}×${p.flasksPerColor}+'
         '${p.emptyFlasks} | ${r.g.attempts} | ${r.g.usedFallback} | '
         '${r.g.report.mergeLowerBound} | ${r.g.report.nodes} | '
-        '${r.g.report.solutionLength} | ${_f(r.ms)} |',
+        '${r.g.report.solutionLength} | ${_f(r.ms)} |$o|',
       );
     }
     print('');
@@ -84,9 +115,10 @@ void main(List<String> args) {
   print('Levels 1–$maxLevel, generatorVersion $generatorVersion');
   print(
     '| config | Levels | B−C avg | nodes avg/max | sol len avg | '
-    'max attempts | fallbacks | ms p50 | ms p95 | ms max |',
+    'max attempts | fallbacks | ms p50 | ms p95 | ms max | '
+    'Obstacle draws max | no-Obstacle fallbacks | Obstacle pass ms max |',
   );
-  print('|---|---|---|---|---|---|---|---|---|---|');
+  print('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   final byConfig = <String, List<_Row>>{};
   for (final r in rows) {
     final p = curve(r.n);
@@ -101,13 +133,22 @@ void main(List<String> args) {
         rs.fold<num>(0, (a, r) => a + f(r)) / rs.length;
     final nodes = rs.map((r) => r.g.report.nodes);
     final ms = [for (final r in rs) r.ms];
+    final ob = [
+      for (final r in rs)
+        if (r.obstacleMs != null) r,
+    ];
+    final o = ob.isEmpty
+        ? ' | | '
+        : ' ${ob.map((r) => r.g.obstacleDraws).reduce(_max)} | '
+              '${ob.where((r) => r.g.obstacleFallback).length} | '
+              '${_f(ob.map((r) => r.obstacleMs!).reduce(_max))} ';
     print(
       '| $k | ${rs.length} | ${avg((r) => r.g.report.mergeLowerBound).toStringAsFixed(1)} | '
       '${avg((r) => r.g.report.nodes).round()}/${nodes.reduce((a, b) => a > b ? a : b)} | '
       '${avg((r) => r.g.report.solutionLength).toStringAsFixed(1)} | '
       '${rs.map((r) => r.g.attempts).reduce((a, b) => a > b ? a : b)} | '
       '${rs.where((r) => r.g.usedFallback).length} | ${_f(_pct(ms, .5))} | '
-      '${_f(_pct(ms, .95))} | ${_f(_pct(ms, 1))} |',
+      '${_f(_pct(ms, .95))} | ${_f(_pct(ms, 1))} |$o|',
     );
   }
   final worst = rows.reduce((a, b) => a.ms >= b.ms ? a : b);
@@ -122,6 +163,20 @@ void main(List<String> args) {
     exit(1);
   }
   print('all ${rows.length} Levels solvable in queue order');
+  final withObstacles = [
+    for (final r in rows)
+      if (r.obstacleMs != null) r,
+  ];
+  if (withObstacles.isNotEmpty) {
+    print(
+      'no-Obstacle fallbacks, Levels $firstObstacleLevel–$maxLevel: '
+      '${withObstacles.where((r) => r.g.obstacleFallback).length} '
+      '(obstacleVersion $obstacleVersion)',
+    );
+  }
+  if (args.contains('--obstacles')) {
+    _obstacles([for (final r in rows) (r.n, r.g)], perLevel);
+  }
   if (args.contains('--guessing')) {
     final k = int.parse(
       args
@@ -136,7 +191,7 @@ void _guessing(List<(int, GeneratedLevel)> levels, int k, bool perLevel) {
   final sw = Stopwatch()..start();
   final rows = [
     for (final (n, g) in levels)
-      if (n >= 100) (n, measureLevel(n, g.level, g.report.solution!, k: k)),
+      if (n >= 100) (n, measureLevel(n, g.level, g.solution, k: k)),
   ];
   sw.stop();
   print('');
@@ -188,4 +243,129 @@ void _guessing(List<(int, GeneratedLevel)> levels, int k, bool perLevel) {
   }
   print('');
   print('guessing wall time ${_f(sw.elapsedMilliseconds / 1000)} s');
+}
+
+String _config(int n) {
+  final p = curve(n);
+  return 'C${p.colorCount} ×${p.flasksPerColor}';
+}
+
+String _target(Obstacle o) => switch (o) {
+  FrozenFlask(:final flask) => 'Flask $flask',
+  FrozenColor(:final color) => 'Color $color',
+  Shuffle(:final cycle) => 'cycle ${cycle.join(' ')}',
+};
+
+int _size(Obstacle o) => switch (o) {
+  Shuffle(:final cycle) => cycle.length,
+  _ => o.duration,
+};
+
+String _cancel(CancelPoint? c) => switch (c) {
+  null => '–',
+  CancelPoint.beforeStrike => 'before strike',
+  CancelPoint.whileActive => 'while active',
+};
+
+void _obstacles(List<(int, GeneratedLevel)> levels, bool perLevel) {
+  final sw = Stopwatch()..start();
+  final rows = [
+    for (final (n, g) in levels)
+      if (g.level.obstacles.isNotEmpty) (n, measureObstacles(g.level)),
+  ];
+  sw.stop();
+  print('');
+  if (rows.isEmpty) {
+    print('--obstacles: no Levels with Obstacles');
+    return;
+  }
+  if (perLevel) {
+    print('| N | kind | target | k | D/m | Δ | Cancelled | survivors |');
+    print('|---|---|---|---|---|---|---|---|');
+    for (final (n, m) in rows) {
+      String each(String Function(int i, Obstacle o) f) =>
+          [for (var i = 0; i < m.obstacles.length; i++) f(i, m.obstacles[i])]
+              .join(', ');
+      print(
+        '| $n | ${m.obstacles.first.kind.name} | ${each((_, o) => _target(o))} | '
+        '${each((_, o) => '${o.k}')} | ${each((_, o) => '${_size(o)}')} | '
+        '${m.lengthDelta ?? '–'} | ${each((i, _) => _cancel(m.cancelled[i]))} | '
+        '${each((i, _) => '${m.survivors[i] ?? '–'}')} |',
+      );
+    }
+    print('');
+  }
+  print(
+    'Obstacles, Levels ${rows.first.$1}–${rows.last.$1}, '
+    'obstacleVersion $obstacleVersion, nodeCap $defaultNodeCap',
+  );
+  print(
+    '| kind | config | Levels | ×2 | sol len without/with avg | Δ avg/max | '
+    'nodes without/with avg | nodes with max | Cancelled before/while | '
+    'survivors min/avg | Dead End ms p50/p95/max | cap hits | flagged |',
+  );
+  print('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+  final groups = <String, List<(int, ObstacleMetrics)>>{};
+  for (final r in rows) {
+    groups
+        .putIfAbsent(
+          '${r.$2.obstacles.first.kind.name} | ${_config(r.$1)}',
+          () => [],
+        )
+        .add(r);
+  }
+  final keys = groups.keys.toList()..sort();
+  for (final key in [...keys, 'all | all']) {
+    final ms = [
+      for (final (_, m) in key == 'all | all' ? rows : groups[key]!) m,
+    ];
+    final frozen = [
+      for (final m in ms)
+        if (m.lengthWith != null) m,
+    ];
+    String avg(int? Function(ObstacleMetrics) f) => frozen.isEmpty
+        ? '–'
+        : (frozen.fold<int>(0, (a, m) => a + f(m)!) / frozen.length)
+              .toStringAsFixed(1);
+    final cancels = [for (final m in ms) ...m.cancelled];
+    final survivors = [
+      for (final m in ms)
+        for (final s in m.survivors) ?s,
+    ];
+    final deadEnd = [
+      for (final m in ms)
+        if (m.deadEndChecks > 0) m.deadEndMs,
+    ];
+    print(
+      '| $key | ${ms.length} | ${ms.where((m) => m.obstacles.length > 1).length} | '
+      '${avg((m) => m.lengthWithout)}/${avg((m) => m.lengthWith)} | '
+      '${avg((m) => m.lengthDelta)}/'
+      '${frozen.isEmpty ? '–' : frozen.map((m) => m.lengthDelta!).reduce(_max)} | '
+      '${avg((m) => m.nodesWithout)}/${avg((m) => m.nodesWith)} | '
+      '${frozen.isEmpty ? '–' : frozen.map((m) => m.nodesWith!).reduce(_max)} | '
+      '${cancels.where((c) => c == CancelPoint.beforeStrike).length}/'
+      '${cancels.where((c) => c == CancelPoint.whileActive).length} | '
+      '${survivors.isEmpty ? '–' : '${survivors.reduce((a, b) => a < b ? a : b)}/'
+                '${_f(survivors.reduce((a, b) => a + b) / survivors.length)}'} | '
+      '${deadEnd.isEmpty ? '–' : '${_f(_pct(deadEnd, .5))}/${_f(_pct(deadEnd, .95))}/'
+                '${_f(_pct(deadEnd, 1))}'} | '
+      '${ms.fold(0, (a, m) => a + m.deadEndCapHits)} | '
+      '${ms.fold(0, (a, m) => a + m.deadEndsFlagged)} |',
+    );
+  }
+  print('');
+  print('worst 10 by solution length Δ:');
+  final worst = [
+    for (final r in rows)
+      if (r.$2.lengthDelta != null) r,
+  ]..sort((a, b) => b.$2.lengthDelta!.compareTo(a.$2.lengthDelta!));
+  for (final (n, m) in worst.take(10)) {
+    print(
+      '  Level $n (${_config(n)}, ${m.obstacles.join(', ')}): '
+      '${m.lengthWithout} → ${m.lengthWith} (Δ ${m.lengthDelta}), '
+      'nodes ${m.nodesWithout} → ${m.nodesWith}',
+    );
+  }
+  print('');
+  print('obstacles wall time ${_f(sw.elapsedMilliseconds / 1000)} s');
 }

@@ -6,7 +6,9 @@ import 'package:flutter/widgets.dart';
 
 import '../play/board_layout.dart';
 import '../play/goal_queue_view.dart';
+import 'anim/obstacle_fx.dart';
 import 'color_fill.dart';
+import 'countdown_pill.dart';
 import 'style/flask_painter.dart';
 import 'style/style_a.dart';
 
@@ -29,7 +31,24 @@ class FlaskView extends StatelessWidget {
     this.hidden = const {},
     this.reveals = const {},
     this.smokeClock,
+    this.frost = FrostLook.none,
+    this.countdown,
+    this.countdownOpacity = 1,
+    this.colorFrost,
   });
+
+  /// Frozen Color frost (PRD v1.2 §5.4): `ObstacleFx.colorFrostAt`.
+  final ({int color, double frost, double flash})? colorFrost;
+
+  /// Frozen Flask look (PRD v1.2 §5.3, §5.6).
+  final FrostLook frost;
+
+  /// Countdown pill shown above the mouth (PRD v1.2 §5.1); its height sets
+  /// where it sits.
+  final CountdownPill? countdown;
+
+  /// [countdown] fading out (Cancel), 0..1.
+  final double countdownOpacity;
 
   final int index;
   final Flask flask;
@@ -82,6 +101,13 @@ class FlaskView extends StatelessWidget {
                 patterned: ColorblindPatterns.of(context),
                 reveals: reveals,
                 smokeClock: smokeClock,
+                frost: frost.frost,
+                flash: frost.flash,
+                thaw: frost.thaw,
+                frozenColor: colorFrost?.color,
+                colorFrost: colorFrost?.frost ?? 0,
+                colorFlash: colorFrost?.flash ?? 0,
+                frostSeed: index,
               ),
             ),
           ),
@@ -105,6 +131,21 @@ class FlaskView extends StatelessWidget {
                 opacity: 0.9 * cork,
                 child: const CustomPaint(painter: CorkPainter()),
               ),
+            ),
+          if (countdown case final pill?)
+            Positioned(
+              key: ValueKey('countdown-$index'),
+              left: g.centerX - pill.height,
+              width: pill.height * 2,
+              // Above the cork when there is one, else the lip.
+              top:
+                  (cork != null ? -tw * 0.2 - g.layer * 0.12 : 0) -
+                  pill.height -
+                  g.layer * 0.15,
+              height: pill.height,
+              child: countdownOpacity < 1
+                  ? Opacity(opacity: countdownOpacity, child: pill)
+                  : pill,
             ),
           if (pos != null && drop == null) ...[
             Positioned(

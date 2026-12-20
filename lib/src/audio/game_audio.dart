@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 
-import 'package:flaszki_logic/flaszki_logic.dart' show flaskCapacity;
+import 'package:flaszki_logic/flaszki_logic.dart' show Shuffle, flaskCapacity;
 
 import '../play/play_controller.dart';
 import '../ui/anim/juice.dart';
+import '../ui/anim/obstacle_fx.dart';
 
 /// Sound effects (PRD §6). Dead End hint and Restart have none.
 enum Sfx {
@@ -33,7 +34,22 @@ enum Sfx {
 
   /// Hidden Layer revealed (PRD v1.1 §5): quiet soft glass shimmer, one per
   /// revealed Layer.
-  reveal(variants: 3, volume: 0.5);
+  reveal(variants: 3, volume: 0.5),
+
+  /// Countdown reaches n = 1 (PRD v1.2 §7): ice double tick.
+  obstacleWarning(variants: 2, volume: 0.6),
+
+  /// Frozen strike: ice crack + high shimmer.
+  freeze(variants: 3, volume: 0.8),
+
+  /// Release: three falling drips.
+  thaw(variants: 2, volume: 0.7),
+
+  /// Tap on something frozen: short ice clink.
+  frozenTap(variants: 3, volume: 0.8),
+
+  /// Shuffle strike: airy whoosh as the Flasks fly.
+  shuffle(variants: 2, volume: 0.7);
 
   const Sfx({this.variants = 1, this.volume = 1});
 
@@ -86,6 +102,8 @@ class GameAudio {
         _play(Sfx.select);
       case Rejected():
         _play(Sfx.invalid);
+      case RejectedFrozen():
+        _play(Sfx.frozenTap);
       case Poured() || Deselected() || Ignored():
         break;
     }
@@ -109,6 +127,21 @@ class GameAudio {
           JuiceCueKind.streamStart ||
           JuiceCueKind.pourEnd ||
           JuiceCueKind.reverseReflow:
+        break;
+    }
+  }
+
+  /// An Obstacle moment as a Pour lands (PRD v1.2 §7). Cancel is silent;
+  /// Undo / Restart never cue.
+  void obstacle(ObstacleCue cue) {
+    switch (cue.kind) {
+      case ObstacleCueKind.warning:
+        _play(Sfx.obstacleWarning);
+      case ObstacleCueKind.strike:
+        _play(cue.obstacle is Shuffle ? Sfx.shuffle : Sfx.freeze);
+      case ObstacleCueKind.release:
+        _play(Sfx.thaw);
+      case ObstacleCueKind.cancel:
         break;
     }
   }

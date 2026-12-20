@@ -194,11 +194,53 @@ abstract class AppLocalizations {
   /// **'? hides a Color. It shows once it reaches the top.'**
   String get hiddenIntro;
 
+  /// First-time explanation banner on the first Level with a Frozen Flask Obstacle (❄ = its Countdown pill).
+  ///
+  /// In en, this message translates to:
+  /// **'At 0, the Flask marked ❄ freezes: nothing pours in or out for a few Pours.'**
+  String get frozenFlaskIntro;
+
+  /// First-time explanation banner on the first Level with a Frozen Color Obstacle (❄ = its Countdown pill).
+  ///
+  /// In en, this message translates to:
+  /// **'At 0, the Color marked ❄ freezes: it can\'t be poured for a few Pours.'**
+  String get frozenColorIntro;
+
+  /// First-time explanation banner on the first Level with a Shuffle Obstacle (⇄ = its Countdown pill).
+  ///
+  /// In en, this message translates to:
+  /// **'At 0 on ⇄, some Flasks swap places. What\'s inside stays.'**
+  String get shuffleIntro;
+
   /// Dismisses the first-time explanation banner.
   ///
   /// In en, this message translates to:
   /// **'OK'**
   String get ok;
+
+  /// Hidden tester tool (Level Jump): field for the 4-digit PIN.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN'**
+  String get jumpPin;
+
+  /// Level Jump: error under the PIN field.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong PIN'**
+  String get jumpWrongPin;
+
+  /// Level Jump: field for the Level Number to jump to.
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to Level'**
+  String get jumpLevel;
+
+  /// Level Jump: error when the Level Number is outside 1–9999.
+  ///
+  /// In en, this message translates to:
+  /// **'1–9999'**
+  String get jumpLevelRange;
 }
 
 class _AppLocalizationsDelegate

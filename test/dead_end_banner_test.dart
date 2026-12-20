@@ -41,7 +41,7 @@ Future<void> _pump(WidgetTester tester) async {
       home: LevelScreen(
         levelSource: _source,
         // Real exact-mode check, synchronously (no isolate in fake time).
-        deadEndRunner: (s) => SynchronousFuture(isDeadEnd(s)),
+        deadEndRunner: (q) => SynchronousFuture(q.isDeadEnd),
       ),
     ),
   );

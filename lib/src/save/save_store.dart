@@ -3,11 +3,14 @@ import 'dart:convert';
 import 'package:flaszki_logic/flaszki_logic.dart';
 import 'package:flutter/foundation.dart';
 
+import '../intro.dart';
 import 'crc32.dart';
 import 'key_value_store.dart';
 
 /// Player settings (PRD §4.6, §7). `music`/`haptics` reserved;
-/// [hiddenIntroSeen] is the v1.1 first-time explanation flag (§4.4, §6).
+/// [introsSeen]: first-time explanations dismissed, each stored as its own
+/// `settings` flag ([Intro.seenKey]): v1.1's Hidden Layers one (§4.4, §6),
+/// v1.2's per Obstacle kind (PRD v1.2 §5.9, §8).
 @immutable
 class Settings {
   const Settings({
@@ -15,7 +18,7 @@ class Settings {
     this.sound = true,
     this.music = false,
     this.haptics = false,
-    this.hiddenIntroSeen = false,
+    this.introsSeen = const {},
   });
 
   /// Missing fields take their defaults; a wrong type throws
@@ -32,7 +35,10 @@ class Settings {
       sound: flag('sound', d.sound),
       music: flag('music', d.music),
       haptics: flag('haptics', d.haptics),
-      hiddenIntroSeen: flag('hiddenIntroSeen', d.hiddenIntroSeen),
+      introsSeen: {
+        for (final i in Intro.values)
+          if (flag(i.seenKey, false)) i,
+      },
     );
   }
 
@@ -41,21 +47,29 @@ class Settings {
   final bool music;
   final bool haptics;
 
-  /// The Hidden Layers explanation banner was dismissed; never shown again.
-  final bool hiddenIntroSeen;
+  /// The explanation banners dismissed; never shown again.
+  final Set<Intro> introsSeen;
 
   Settings copyWith({
     bool? colorblindPatterns,
     bool? sound,
     bool? music,
     bool? haptics,
-    bool? hiddenIntroSeen,
   }) => Settings(
     colorblindPatterns: colorblindPatterns ?? this.colorblindPatterns,
     sound: sound ?? this.sound,
     music: music ?? this.music,
     haptics: haptics ?? this.haptics,
-    hiddenIntroSeen: hiddenIntroSeen ?? this.hiddenIntroSeen,
+    introsSeen: introsSeen,
+  );
+
+  /// With [intro] marked dismissed.
+  Settings withIntroSeen(Intro intro) => Settings(
+    colorblindPatterns: colorblindPatterns,
+    sound: sound,
+    music: music,
+    haptics: haptics,
+    introsSeen: {...introsSeen, intro},
   );
 
   Map<String, Object?> toJson() => {
@@ -63,7 +77,7 @@ class Settings {
     'sound': sound,
     'music': music,
     'haptics': haptics,
-    'hiddenIntroSeen': hiddenIntroSeen,
+    for (final i in Intro.values) i.seenKey: introsSeen.contains(i),
   };
 
   @override
@@ -73,11 +87,16 @@ class Settings {
       other.sound == sound &&
       other.music == music &&
       other.haptics == haptics &&
-      other.hiddenIntroSeen == hiddenIntroSeen;
+      setEquals(other.introsSeen, introsSeen);
 
   @override
-  int get hashCode =>
-      Object.hash(colorblindPatterns, sound, music, haptics, hiddenIntroSeen);
+  int get hashCode => Object.hash(
+    colorblindPatterns,
+    sound,
+    music,
+    haptics,
+    Object.hashAllUnordered(introsSeen),
+  );
 }
 
 /// What the app resumes into.
@@ -99,8 +118,9 @@ const progressKey = 'progress';
 const levelKey = 'level';
 const settingsKey = 'settings';
 
-/// Current `schemaVersion` per key.
-const schemaVersions = {progressKey: 2, levelKey: 2, settingsKey: 2};
+/// Current `schemaVersion` per key. `level` v3 (v1.2) may carry Obstacles
+/// in its snapshot; a downgraded v1.1 treats it as newer → Level N fresh.
+const schemaVersions = {progressKey: 2, levelKey: 3, settingsKey: 2};
 
 /// From this `schemaVersion` on, a key is stored as
 /// `{"schemaVersion":v,"checksum":"<8 hex>","data":{…}}` (ADR 0005 v1.1);
@@ -116,10 +136,11 @@ Map<String, Object?> _fieldsUnchanged(Map<String, Object?> fields) => fields;
 
 /// Per key, `{v: step v→v+1}`. Bump [schemaVersions] and add a step here
 /// whenever a key's shape changes; migrations run one version at a time.
-/// v1→v2 only moves the fields into `data` (the envelope does that).
+/// v1→v2 only moves the fields into `data` (the envelope does that);
+/// `level` v2→v3 keeps its fields (a v2 snapshot has no `obstacles`).
 const Map<String, Map<int, Migration>> saveMigrations = {
   progressKey: {1: _fieldsUnchanged},
-  levelKey: {1: _fieldsUnchanged},
+  levelKey: {1: _fieldsUnchanged, 2: _fieldsUnchanged},
   settingsKey: {1: _fieldsUnchanged},
 };
 

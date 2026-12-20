@@ -13,6 +13,7 @@ Flaszki launches on **Google Play only**. Other channels open one at a time once
 - **Weekly**: an unsigned build matrix for all 6 targets keeps channels that haven't opened yet compiling.
 - **Release**: pushing a `vX.Y.Z` tag that matches `pubspec.yaml` triggers the release workflow; the build number is the GitHub run number. Its jobs run in a `release` environment that needs manual approval, and they hold the signing secrets. At launch the workflow uploads to the Play internal track and attaches a signed APK to a GitHub Release. Production promotion stays manual in the Play console. Each later channel adds its upload job when it opens: fastlane with an App Store Connect API key for TestFlight and the Mac App Store, the `msstore` CLI for the Microsoft Store, the AppImage on GitHub Releases, and a manual manifest PR for Flathub.
 - `generatorVersion` (ADR 0002) is independent of the app version.
+- **`JUMP_PIN`** (v1.3): a GitHub secret, checked by `tool/check_jump_pin.sh` and passed as `--dart-define` to release and web deploy builds for the Level Jump (ADR 0005). Missing → the build goes on with the feature off and a warning. Set but not exactly 4 digits → the build fails. PR and weekly builds go without it.
 
 ## Considered Options
 

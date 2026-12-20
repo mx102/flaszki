@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flaszki/src/intro.dart';
+import 'package:flaszki/src/save/crc32.dart';
 import 'package:flaszki/src/save/key_value_store.dart';
 import 'package:flaszki/src/save/save_store.dart';
 import 'package:flaszki_logic/flaszki_logic.dart';
@@ -116,12 +118,51 @@ void main() {
   );
 
   test('Hidden Layers intro "seen" flag: default false, persists', () {
-    expect(const Settings().hiddenIntroSeen, isFalse);
-    expect(Settings.fromJson(const {}).hiddenIntroSeen, isFalse);
-    const seen = Settings(hiddenIntroSeen: true);
+    expect(const Settings().introsSeen.contains(Intro.hiddenLayers), isFalse);
+    expect(
+      Settings.fromJson(const {}).introsSeen.contains(Intro.hiddenLayers),
+      isFalse,
+    );
+    const seen = Settings(introsSeen: {Intro.hiddenLayers});
     launch().saveSettings(seen);
-    expect(launch().initial.settings.hiddenIntroSeen, isTrue);
+    expect(
+      launch().initial.settings.introsSeen.contains(Intro.hiddenLayers),
+      isTrue,
+    );
     expect(seen, isNot(const Settings()));
+  });
+
+  test('"seen" flags keep their v1.1 / v1.2 JSON keys and order', () {
+    expect(
+      jsonEncode(const Settings(introsSeen: {Intro.frozenColor}).toJson()),
+      '{"colorblindPatterns":false,"sound":true,"music":false,'
+      '"haptics":false,"hiddenIntroSeen":false,"frozenFlaskIntroSeen":false,'
+      '"frozenColorIntroSeen":true,"shuffleIntroSeen":false}',
+    );
+  });
+
+  test('Obstacle intro "seen" flags: default false when missing, persist, '
+      'settings stay schemaVersion 2', () {
+    const none = Settings();
+    expect(none.introsSeen.contains(Intro.frozenFlask), isFalse);
+    expect(none.introsSeen.contains(Intro.frozenColor), isFalse);
+    expect(none.introsSeen.contains(Intro.shuffle), isFalse);
+    // A v1.1 settings blob has none of them.
+    expect(
+      Settings.fromJson(const {'hiddenIntroSeen': true}),
+      const Settings(introsSeen: {Intro.hiddenLayers}),
+    );
+    for (final seen in const [
+      Settings(introsSeen: {Intro.frozenFlask}),
+      Settings(introsSeen: {Intro.frozenColor}),
+      Settings(introsSeen: {Intro.shuffle}),
+    ]) {
+      disk = MemoryStore();
+      expect(seen, isNot(none));
+      launch().saveSettings(seen);
+      expect(launch().initial.settings, seen);
+      expect(jsonDecode(disk.data['settings']!)['schemaVersion'], 2);
+    }
   });
 
   test('settings round-trip', () {
@@ -240,7 +281,7 @@ void main() {
     expect(logs, isEmpty);
   });
 
-  group('tampered v2 key (checksum mismatch) falls back per key', () {
+  group('tampered v2+ key (checksum mismatch) falls back per key', () {
     const custom = Settings(colorblindPatterns: true, sound: false);
     late Game game;
 
@@ -258,13 +299,13 @@ void main() {
     /// Edits `data` of [key] in place, leaving the stored checksum stale.
     void tamper(String key, void Function(Map<String, Object?> data) edit) {
       final j = jsonDecode(disk.data[key]!) as Map<String, Object?>;
-      expect(j['schemaVersion'], 2);
+      expect(j['schemaVersion'], schemaVersions[key]);
       expect(j['checksum'], matches(RegExp(r'^[0-9a-f]{8}$')));
       edit(j['data']! as Map<String, Object?>);
       disk.data[key] = jsonEncode(j);
     }
 
-    test('untampered v2 save loads cleanly', () {
+    test('untampered save loads cleanly', () {
       final s = launch().initial;
       expect(s.levelNumber, 4);
       expect(s.game!.toJson(), game.toJson());
@@ -336,5 +377,256 @@ void main() {
     disk.data['progress'] = '{"schemaVersion":0,"levelNumber":7}';
     expect(launch().initial.levelNumber, 1);
     expect(logs.single, contains('progress'));
+  });
+
+  group('Obstacles in the level snapshot (ADR 0005 v1.2)', () {
+    /// Hand-made board: Pour 0→2 is #1, then 1→0 is legal.
+    Level board(List<Obstacle> obstacles) => Level(
+      flasks: [
+        Flask([0, 1]),
+        Flask([1, 0]),
+        Flask([]),
+        Flask([]),
+      ],
+      goalQueue: [0, 1],
+      obstacles: obstacles,
+    );
+
+    final frozen = board(const [FrozenFlask(k: 1, d: 2, flask: 3)]);
+    final shuffled = board([
+      Shuffle(k: 1, cycle: [0, 2, 3]),
+    ]);
+
+    /// Level 250 in progress on [level] with [pours].
+    Game play(Level level, [List<(int, int)> pours = const []]) {
+      final store = launch();
+      final game = Game(level);
+      store.levelStarted(250, game);
+      for (final (from, to) in pours) {
+        expect(game.pour(from, to), isNotNull);
+        store.gameChanged(game);
+      }
+      return game;
+    }
+
+    Map<String, Object?> stored(String key) =>
+        jsonDecode(disk.data[key]!) as Map<String, Object?>;
+
+    test('level is written at schemaVersion 3; progress, settings stay 2', () {
+      play(frozen, [(0, 2)]);
+      launch().saveSettings(const Settings(sound: false));
+      expect(stored('level')['schemaVersion'], 3);
+      expect(stored('progress')['schemaVersion'], 2);
+      expect(stored('settings')['schemaVersion'], 2);
+      final data = stored('level')['data']! as Map<String, Object?>;
+      expect((data['snapshot']! as Map)['obstacles'], [
+        {'kind': 'frozenFlask', 'k': 1, 'd': 2, 'flask': 3},
+      ]);
+    });
+
+    /// Stores [data] under [key] at schemaVersion [v] with a valid checksum
+    /// (ADR 0005 v1.1: CRC-32 of "<key>|<v>|<json>").
+    void put(String key, int v, Map<String, Object?> data) =>
+        disk.data[key] = jsonEncode({
+          'schemaVersion': v,
+          'checksum': crc32Hex('$key|$v|${jsonEncode(data)}'),
+          'data': data,
+        });
+
+    test('a v1.1 save mid-Level at L250 loads without loss, '
+        'Obstacle-free', () {
+      const custom = Settings(
+        colorblindPatterns: true,
+        introsSeen: {Intro.hiddenLayers},
+      );
+      final game = Game(board(const []))..pour(0, 2);
+      // Exactly what v1.1 wrote: schemaVersion 2 everywhere.
+      put('progress', 2, {'levelNumber': 250});
+      put('level', 2, {'levelNumber': 250, ...game.toJson()});
+      put('settings', 2, custom.toJson());
+
+      final s = launch().initial;
+      expect(s.levelNumber, 250);
+      expect(s.settings, custom);
+      final g = s.game!;
+      expect(g.toJson(), game.toJson());
+      expect(g.level.obstacles, isEmpty);
+      expect(g.currentObstacle, isNull);
+      expect(logs, isEmpty);
+    });
+
+    // After 2 Pours: the Frozen Flask is active with 1 Pour to its release;
+    // the Shuffle struck at #1 (released).
+    final cases = [
+      ('Frozen Flask', frozen, ObstaclePhase.active, 1),
+      ('Shuffle', shuffled, ObstaclePhase.released, null),
+    ];
+    for (final (name, level, phase, countdown) in cases) {
+      test('$name: kill mid-Level → relaunch restores board, Shuffle '
+          'positions, Obstacle state and Undo history exactly', () {
+        final game = play(level, [(0, 2), (1, 0)]);
+        final g = launch().initial.game!;
+        expect(g.level.obstacles, level.obstacles);
+        expect(g.toJson(), game.toJson());
+        expect(g.state.flasks, game.state.flasks);
+        expect(g.slots, game.slots);
+        expect(g.obstacles.single.phase, phase);
+        expect(g.obstacles.single.countdown, countdown);
+        for (var i = 0; i < 2; i++) {
+          g.undo();
+          game.undo();
+          expect(g.slots, game.slots);
+          expect(g.state.flasks, game.state.flasks);
+        }
+        expect(g.canUndo, isFalse);
+        expect(g.slots, [0, 1, 2, 3]);
+        expect(g.obstacles.single.phase, ObstaclePhase.pending);
+        expect(logs, isEmpty);
+      });
+    }
+
+    test('Shuffle positions after relaunch are the shuffled ones', () {
+      play(shuffled, [(0, 2)]);
+      // Cycle [0, 2, 3]: each takes the slot of the next survivor.
+      expect(launch().initial.game!.slots, [3, 1, 0, 2]);
+    });
+
+    test('an obstacleVersion bump keeps the saved schedule: the snapshot '
+        'stands alone, never checked against the ramp', () {
+      // A schedule no ramp would produce (k = 1, 3-Flask cycle on L250).
+      final game = play(shuffled, [(0, 2)]);
+      final g = launch().initial.game!;
+      expect(g.level.obstacles, [
+        Shuffle(k: 1, cycle: [0, 2, 3]),
+      ]);
+      expect(g.toJson(), game.toJson());
+      expect(logs, isEmpty);
+    });
+
+    group('corrupt shape (§8) → Level N fresh, rest kept', () {
+      const custom = Settings(sound: false);
+      final bad = <String, (List<Object?>, List<List<int>>)>{
+        'unknown kind': (
+          [
+            {'kind': 'lava', 'k': 1, 'd': 1, 'flask': 0},
+          ],
+          [],
+        ),
+        'k < 1': (
+          [
+            {'kind': 'frozenFlask', 'k': 0, 'd': 1, 'flask': 0},
+          ],
+          [],
+        ),
+        'd < 1': (
+          [
+            {'kind': 'frozenFlask', 'k': 1, 'd': 0, 'flask': 0},
+          ],
+          [],
+        ),
+        'Flask index out of range': (
+          [
+            {'kind': 'frozenFlask', 'k': 1, 'd': 1, 'flask': 4},
+          ],
+          [],
+        ),
+        'Color not in the Level': (
+          [
+            {'kind': 'frozenColor', 'k': 1, 'd': 1, 'color': 7},
+          ],
+          [],
+        ),
+        'cycle < 2 entries': (
+          [
+            {
+              'kind': 'shuffle',
+              'k': 1,
+              'cycle': [0],
+            },
+          ],
+          [],
+        ),
+        'cycle duplicates': (
+          [
+            {
+              'kind': 'shuffle',
+              'k': 1,
+              'cycle': [0, 2, 0],
+            },
+          ],
+          [],
+        ),
+        'cycle bad index': (
+          [
+            {
+              'kind': 'shuffle',
+              'k': 1,
+              'cycle': [0, 9],
+            },
+          ],
+          [],
+        ),
+        'more than one kind': (
+          [
+            {'kind': 'frozenFlask', 'k': 1, 'd': 1, 'flask': 3},
+            {'kind': 'frozenColor', 'k': 5, 'd': 1, 'color': 0},
+          ],
+          [],
+        ),
+        'overlapping active spans': (
+          [
+            {'kind': 'frozenFlask', 'k': 1, 'd': 3, 'flask': 3},
+            {'kind': 'frozenFlask', 'k': 4, 'd': 1, 'flask': 2},
+          ],
+          [],
+        ),
+        // Legal without Obstacles, but Flask 3 is frozen after Pour #1.
+        'a logged Pour illegal under the Obstacles': (
+          [
+            {'kind': 'frozenFlask', 'k': 1, 'd': 2, 'flask': 3},
+          ],
+          [
+            [0, 2],
+            [1, 3],
+          ],
+        ),
+      };
+      bad.forEach((name, c) {
+        final (obstacles, pours) = c;
+        test(name, () {
+          put('progress', 2, {'levelNumber': 250});
+          put('settings', 2, custom.toJson());
+          put('level', 3, {
+            'levelNumber': 250,
+            'snapshot': {...board(const []).toJson(), 'obstacles': obstacles},
+            'pours': pours,
+          });
+          final s = launch().initial;
+          expect(s.levelNumber, 250);
+          expect(s.game, isNull);
+          expect(s.settings, custom);
+          expect(logs.single, contains('level'));
+        });
+      });
+
+      test('(control: the same Pours with the Obstacle elsewhere load)', () {
+        put('progress', 2, {'levelNumber': 250});
+        put('level', 3, {
+          'levelNumber': 250,
+          'snapshot': {
+            ...board(const []).toJson(),
+            'obstacles': [
+              {'kind': 'frozenFlask', 'k': 1, 'd': 2, 'flask': 0},
+            ],
+          },
+          'pours': [
+            [0, 2],
+            [1, 3],
+          ],
+        });
+        expect(launch().initial.game, isNotNull);
+        expect(logs, isEmpty);
+      });
+    });
   });
 }
